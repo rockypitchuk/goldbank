@@ -91,7 +91,14 @@
         display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
         font-size:15px;font-weight:800;letter-spacing:.1em;color:#000;white-space:nowrap;pointer-events:none;
       }
-      @media (max-width:700px){ body.fs .fs-title{font-size:11px;letter-spacing:.05em;} }
+      /* The centred title only earns its place when the bar genuinely
+         has room for timeframes + title + trend strip side by side.
+         On narrow screens (phones in fullscreen) it overlapped the
+         timeframe buttons, so it is hidden outright below 1024px;
+         above that, JS (fitTfBar) also hides it via .no-room whenever
+         the measured widths would still collide. */
+      body.fs .fs-title.no-room{display:none;}
+      @media (max-width:1023px){ body.fs .fs-title{display:none;} }
       .mtf-chip{
         display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;
         background:var(--chip);border-radius:6px;padding:4px 7px;white-space:nowrap;font-variant-numeric:tabular-nums;
@@ -103,6 +110,10 @@
       .mtf-chip.overall{background:var(--ink);color:#fff;}
       .mtf-chip.overall.up{background:var(--green);}
       .mtf-chip.overall.down{background:var(--red);}
+      /* Narrow screens: the full "OVERALL BUY/SELL" chip was clipped,
+         leaving "OVERALL" with the value cut off. Drop the word and
+         show just BUY / SELL (colour unchanged) so the signal fits. */
+      @media (max-width:760px){ .mtf-chip.overall .ow{display:none;} }
 
       /* ---------- indicator toggles ---------- */
       .toggles{background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:6px 10px;flex-wrap:wrap;}
@@ -986,9 +997,9 @@
         html += '<span class="mtf-chip ' + cls + '">' + m.label + ' <span class="arr">' + arr + "</span></span>";
       });
       var overall = ups >= 4 ? 1 : dns >= 4 ? -1 : 0;
-      var oTxt = overall === 1 ? "OVERALL BUY" : overall === -1 ? "OVERALL SELL" : "OVERALL —";
+      var oVal = overall === 1 ? "BUY" : overall === -1 ? "SELL" : "—";
       var oCls = overall === 1 ? "up" : overall === -1 ? "down" : "";
-      html += '<span class="mtf-chip overall ' + oCls + '">' + oTxt + "</span>";
+      html += '<span class="mtf-chip overall ' + oCls + '"><span class="ow">OVERALL&nbsp;</span>' + oVal + "</span>";
       $("mtf").innerHTML = html;
       fitTfBar();
     }
@@ -1058,6 +1069,29 @@
         usedW += btns[j].offsetWidth + 4;
         if (usedW > avail && j > 0) btns[j].style.display = "none";
       }
+      updateFsTitle();
+    }
+    function updateFsTitle(){
+      // Fullscreen centre title: show it only when the centred title
+      // genuinely clears both the timeframe buttons (left) and the
+      // MTF trend strip (right) with room to spare; otherwise hide it
+      // so nothing overlaps. (CSS also hides it outright < 1024px.)
+      var title = document.querySelector(".fs-title");
+      if (!title) return;
+      if (!document.body.classList.contains("fs")) { title.classList.remove("no-room"); return; }
+      title.classList.remove("no-room");
+      var bar = $("tfbar"), mtf = $("mtf");
+      var barW = bar.clientWidth;
+      var titleW = title.offsetWidth;
+      if (!barW || !titleW) return;
+      var menuBtn = $("tfMenuBtn");
+      var leftW = tfBtnsBox.offsetWidth + (menuBtn ? menuBtn.offsetWidth : 0) + 18;
+      var rightW = mtf.offsetWidth + 10;
+      var titleLeft = (barW - titleW) / 2;
+      var titleRight = titleLeft + titleW;
+      var gap = 14;
+      var fits = titleLeft >= leftW + gap && titleRight <= barW - rightW - gap;
+      title.classList.toggle("no-room", !fits);
     }
 
     /* ================= toggles / fullscreen =================
