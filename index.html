@@ -44,11 +44,11 @@
       .spacer{flex:1;}
       .icon-btn{
         border:1px solid var(--line);background:var(--panel);border-radius:8px;
-        width:2.25rem;height:2.25rem;display:inline-flex;align-items:center;justify-content:center;
-        color:var(--ink-soft);font-size:15px;line-height:1;
+        height:2.25rem;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+        color:var(--ink);font-size:13px;font-weight:700;line-height:1;white-space:nowrap;
       }
+      .icon-btn svg{flex:none;}
       .card{margin-top:8px;}
-      body.collapsed .card{display:none;}
       .price-line{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;}
       .price{font-size:34px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;}
       .chg{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;padding:3px 9px;border-radius:999px;background:var(--chip);}
@@ -114,6 +114,13 @@
       #chart{position:absolute;inset:0;}
       #overlay{position:absolute;left:0;top:0;bottom:0;overflow:hidden;pointer-events:none;z-index:5;}
       .zone{position:absolute;border:1px solid;border-radius:2px;}
+      /* Inner buy/sell activity bar (Pine blVP / brVP): green segment in
+         the zone's top half, red segment in its bottom half, anchored at
+         the zone's left edge; lengths grow with the script's activity
+         cycle, one bar-width per step. */
+      .act-buy{position:absolute;background:rgba(22,163,74,0.5);}
+      .act-sell{position:absolute;background:rgba(220,38,38,0.5);}
+      .midline{position:absolute;height:0;border-top:1px dashed;}
       .zone .zlabel{
         position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
         font:var(--label-font);text-align:center;white-space:nowrap;color:var(--ink);
@@ -150,6 +157,11 @@
         background:var(--panel);border-top:1px solid var(--line);padding:6px 14px;
         font-size:11.5px;color:var(--ink-soft);display:flex;gap:8px;align-items:center;flex-wrap:wrap;
       }
+      /* ---------- fullscreen: chart + timeframe bar (with the MTF trend
+         strip on its right) only; header, toggles and footer disappear.
+         Exiting fullscreen removes .fs and restores the normal layout. */
+      body.fs header, body.fs .toggles, body.fs footer{display:none;}
+      body.fs{background:#fff;}
       @media (max-width:560px){
         .price{font-size:28px;}
         .mtf-chip{padding:4px 5px;font-size:10.5px;}
@@ -163,7 +175,7 @@
         <div class="sym">XAUUSD <span>· Gold vs US Dollar</span></div>
         <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">Connecting…</span></div>
         <div class="spacer"></div>
-        <button class="icon-btn" id="collapseBtn" aria-label="Collapse top details" aria-expanded="true" title="Collapse / expand details">▾</button>
+        <button class="icon-btn" id="fsBtn" aria-label="Full screen" title="Full screen — chart and timeframes only"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>Full screen</button>
       </div>
       <div class="card" id="priceCard">
         <div class="price-line">
@@ -315,7 +327,7 @@
     }
 
     function loadCandles(tf){
-      return fetch(WORKER + "/candles?timeframe=" + encodeURIComponent(tf.worker) + "&limit=300")
+      return fetch(WORKER + "/candles?timeframe=" + encodeURIComponent(tf.worker) + "&limit=500")
         .then(function(r){ if (!r.ok) throw new Error("candles " + r.status); return r.json(); })
         .then(function(raw){
           var cs = parseCandles(raw);
@@ -450,101 +462,262 @@
       if (series) { try { series.update({ time:last.time, open:last.open, high:last.high, low:last.low, close:last.close }); } catch(e){} }
     }
 
-    /* ================= GOLD BANK indicator (JS port) ================= */
-    function pivots(cs, L){
-      var ph = [], pl = [];
-      for (var i = L; i < cs.length - L; i++){
-        var isH = true, isL = true;
-        for (var j = i - L; j <= i + L; j++){
-          if (j === i) continue;
-          if (cs[j].high >= cs[i].high) isH = false;
-          if (cs[j].low <= cs[i].low) isL = false;
-        }
-        if (isH) ph.push({ idx:i, price:cs[i].high, time:cs[i].time });
-        if (isL) pl.push({ idx:i, price:cs[i].low, time:cs[i].time });
+    /* ================= GOLD BANK indicator — faithful JS port =================
+       Port of the user's Pine Script v6 (GOLD BANK INDICATOR) at its
+       default settings, mirroring the verified indicator engine from the
+       broker-feed build line for line:
+         market structure — internal lookback 5, swing lookback 50,
+         pivots confirmed `len` bars late, earliest bar wins ties, at
+         most one pivot registered per bar (internal-high, internal-low,
+         swing-low, swing-high), close-based ta.crossover/crossunder
+         against the level as of the previous bar, BOS / CHoCH / CHoCH+;
+         volumetric order blocks — formed on internal breaks from the
+         leg between the last internal pivot and the break bar, zone =
+         segment extreme to the formation candle's hl2 with the
+         "Precise" adjustment, mitigation "Absolute" (a close through
+         the far edge removes the zone), overlap hiding "Previous",
+         last 5 per side, volume % = the zone's floored share of the
+         total volume of the zones shown on its side, TAP = wick/body
+         touches after the first two formation candles (500-bar
+         lookback), quality from volume % and TAP;
+         the buy/sell activity lengths (buyBars / sellBars) drive the
+         green/red bar drawn inside each zone.
+       The previous build's zones came from a simplified shortcut (last
+       opposite candle of the leg, full-candle height, % of the series
+       max volume) that did NOT match the script — replaced wholesale. */
+    var INTERNAL_LEN = 5, SWING_LEN = 50, OB_NUM = 5, FVG_NUM = 10;
+    var ZONE_TEST_LOOKBACK = 500, MINTICK = 0.01;
+
+    function isPivotHigh(cs, j, len){
+      if (j - len < 0 || j + len >= cs.length) return false;
+      var v = cs[j].high;
+      for (var k = j - len; k <= j + len; k++){
+        if (k === j) continue;
+        if (cs[k].high > v) return false;
+        if (cs[k].high === v && k < j) return false; // earliest bar wins ties
       }
-      return { ph:ph, pl:pl };
+      return true;
+    }
+    function isPivotLow(cs, j, len){
+      if (j - len < 0 || j + len >= cs.length) return false;
+      var v = cs[j].low;
+      for (var k = j - len; k <= j + len; k++){
+        if (k === j) continue;
+        if (cs[k].low < v) return false;
+        if (cs[k].low === v && k < j) return false;
+      }
+      return true;
+    }
+    function newStack(){ return { p:[], n:[], l:[] }; }
+    function unshiftPivot(st, price, idx){ st.p.unshift(price); st.l.unshift(price); st.n.unshift(idx); }
+
+    /* Full Pine replay over `bars`. Returns structure events, the shown
+       order blocks per side, unfilled FVGs and the final trends. */
+    function runIndicator(bars, withObs){
+      var events = [], bullObs = [], bearObs = [];
+      var up = newStack(), dn = newStack(), sup = newStack(), sdn = newStack();
+      var itrend = 0, trend = 0, hN = 0, lN = 0;
+      var prevClose = null, prevIUp = null, prevIDn = null, prevSUp = null, prevSDn = null;
+
+      function createOb(bull, loc, i){
+        var count = i - loc;
+        if (count < 1) return;
+        // Segment in Pine push order: seg[0] is the break bar,
+        // seg[count-1] the bar right after the pivot-location bar.
+        var seg = [];
+        for (var k = 0; k < count; k++){ var b = bars[i - k]; if (b) seg.push(b); }
+        if (!seg.length) return;
+        var minLow = Infinity, minPos = -1, maxHigh = -Infinity, maxPos = -1;
+        seg.forEach(function(b, idx){
+          if (b.low < minLow) { minLow = b.low; minPos = idx; }
+          if (b.high > maxHigh) { maxHigh = b.high; maxPos = idx; }
+        });
+        if (minPos < 0 || maxPos < 0) return;
+        var iU = minPos + 1, iD = maxPos + 1;
+        var cand = bars[bull ? i - iU : i - iD];
+        if (!cand) return;
+        var hl2 = (cand.high + cand.low) / 2;
+        var hlcc4 = (cand.high + cand.low + cand.close + cand.close) / 4;
+        var top = bull ? hl2 : maxHigh;
+        var btm = bull ? minLow : hl2;
+        var avg = (top + btm) / 2;
+        // "Precise" positioning adjustment.
+        if (bull) {
+          if (avg < Math.min(cand.open, cand.close) && top > hlcc4) { top = avg; avg = (top + btm) / 2; }
+        } else {
+          var ref = bars[i - iU];
+          if (ref && avg > (ref.close < ref.open ? cand.open : cand.close) && btm < hlcc4) { btm = avg; avg = (top + btm) / 2; }
+        }
+        var ob = {
+          bull: bull, top: top, btm: btm, avg: avg,
+          leftTime: bull ? seg[minPos].time : seg[maxPos].time,
+          leftIndex: bull ? i - minPos : i - maxPos,
+          volume: cand.volume,
+          dir: cand.close > cand.open ? 1 : -1,
+          wM: 1, buyBars: 0, sellBars: 0
+        };
+        var list = bull ? bullObs : bearObs;
+        list.unshift(ob);
+        // Hide overlap, method "Previous": drop the new zone when it
+        // overlaps the previous one on the same side.
+        var prev = list[1];
+        if (prev && (bull ? ob.btm < prev.top : ob.top > prev.btm)) list.shift();
+      }
+
+      function mitigate(list, bull, close){
+        for (var k = list.length - 1; k >= 0; k--){
+          if (bull ? close < list[k].btm : close > list[k].top) list.splice(k, 1);
+        }
+      }
+
+      // Buy/sell activity: each confirmed bar advances every live zone
+      // one step through the script's 3-step cycle, growing the green
+      // (buy) or red (sell) segment of the zone's inner bar.
+      function activity(list){
+        for (var k = 0; k < list.length; k++){
+          var ob = list[k];
+          if (ob.dir === 1) {
+            if (ob.wM === 1) { ob.buyBars += 1; ob.wM = 2; }
+            else if (ob.wM === 2) { ob.buyBars += 1; ob.wM = 3; }
+            else { ob.sellBars += 1; ob.wM = 1; }
+          } else {
+            if (ob.wM === 1) { ob.sellBars += 1; ob.wM = 2; }
+            else if (ob.wM === 2) { ob.sellBars += 1; ob.wM = 3; }
+            else { ob.buyBars += 1; ob.wM = 1; }
+          }
+        }
+      }
+
+      for (var i = 0; i < bars.length; i++){
+        var bar = bars[i], close = bar.close;
+        var confirmed = i < bars.length - 1;
+        var jI = i - INTERNAL_LEN, jS = i - SWING_LEN;
+        var iH = jI >= 0 && isPivotHigh(bars, jI, INTERNAL_LEN);
+        var iL = jI >= 0 && isPivotLow(bars, jI, INTERNAL_LEN);
+        var sH = jS >= 0 && isPivotHigh(bars, jS, SWING_LEN);
+        var sL = jS >= 0 && isPivotLow(bars, jS, SWING_LEN);
+
+        // structure() switch: at most one pivot registered per bar.
+        if (iH) unshiftPivot(up, bars[jI].high, jI);
+        else if (iL) unshiftPivot(dn, bars[jI].low, jI);
+        else if (sL) unshiftPivot(sdn, bars[jS].low, jS);
+        else if (sH) unshiftPivot(sup, bars[jS].high, jS);
+        if (iH) hN = jI;
+        if (iL) lN = jI;
+
+        var bullOb = false, bearOb = false, drawnThisBar = false;
+        function crossUp(level, prevLevel){
+          return level !== undefined && prevLevel !== null && prevClose !== null && prevClose <= prevLevel && close > level;
+        }
+        function crossDn(level, prevLevel){
+          return level !== undefined && prevLevel !== null && prevClose !== null && prevClose >= prevLevel && close < level;
+        }
+
+        // INTERNAL BULLISH
+        if (up.p.length > 0 && dn.l.length > 1 && crossUp(up.p[0], prevIUp)) {
+          var isChochU = itrend < 0;
+          var plusU = isChochU && (dn.l[0] || 0) > (dn.l[1] || 0);
+          events.push({ level:"internal", type: !isChochU ? "BOS" : plusU ? "CHoCH+" : "CHoCH",
+                        dir:1, price: up.p[0], t1: bars[up.n[0]].time, t2: bar.time, drawn: !drawnThisBar });
+          drawnThisBar = true; bullOb = true; itrend = 1; up.p = []; up.n = [];
+        }
+        // INTERNAL BEARISH
+        if (dn.p.length > 0 && up.l.length > 1 && crossDn(dn.p[0], prevIDn)) {
+          var isChochD = itrend > 0;
+          var plusD = isChochD && (up.l[0] || 0) < (up.l[1] || 0);
+          events.push({ level:"internal", type: !isChochD ? "BOS" : plusD ? "CHoCH+" : "CHoCH",
+                        dir:-1, price: dn.p[0], t1: bars[dn.n[0]].time, t2: bar.time, drawn: !drawnThisBar });
+          drawnThisBar = true; bearOb = true; itrend = -1; dn.p = []; dn.n = [];
+        }
+        // SWING BULLISH
+        if (sup.p.length > 0 && sdn.l.length > 1 && crossUp(sup.p[0], prevSUp)) {
+          var isChochSU = trend < 0;
+          var plusSU = isChochSU && (sdn.l[0] || 0) > (sdn.l[1] || 0);
+          events.push({ level:"swing", type: !isChochSU ? "BOS" : plusSU ? "CHoCH+" : "CHoCH",
+                        dir:1, price: sup.p[0], t1: bars[sup.n[0]].time, t2: bar.time, drawn: !drawnThisBar });
+          drawnThisBar = true; trend = 1; sup.p = []; sup.n = [];
+        }
+        // SWING BEARISH
+        if (sdn.p.length > 0 && sup.l.length > 1 && crossDn(sdn.p[0], prevSDn)) {
+          var isChochSD = trend > 0;
+          var plusSD = isChochSD && (sup.l[0] || 0) < (sup.l[1] || 0);
+          events.push({ level:"swing", type: !isChochSD ? "BOS" : plusSD ? "CHoCH+" : "CHoCH",
+                        dir:-1, price: sdn.p[0], t1: bars[sdn.n[0]].time, t2: bar.time, drawn: !drawnThisBar });
+          drawnThisBar = true; trend = -1; sdn.p = []; sdn.n = [];
+        }
+
+        if (withObs) {
+          if (bullOb) createOb(true, hN, i);
+          if (confirmed) mitigate(bullObs, true, close);
+          if (bearOb) createOb(false, lN, i);
+          if (confirmed) mitigate(bearObs, false, close);
+          if (confirmed) { activity(bullObs); activity(bearObs); }
+        }
+
+        prevClose = close;
+        prevIUp = up.p.length ? up.p[0] : null;
+        prevIDn = dn.p.length ? dn.p[0] : null;
+        prevSUp = sup.p.length ? sup.p[0] : null;
+        prevSDn = sdn.p.length ? sdn.p[0] : null;
+      }
+
+      function finish(list){
+        var shown = list.slice(0, OB_NUM);
+        var total = 0;
+        shown.forEach(function(ob){ total += ob.volume; });
+        return shown.map(function(ob){
+          var pct = total > 0 ? Math.floor(ob.volume / total * 100) : 0;
+          // TAP: touches of the zone from its left edge onward,
+          // skipping the first two formation candles.
+          var tests = 0, formation = 0, tol = MINTICK * 2;
+          var from = Math.max(Math.max(0, ob.leftIndex), bars.length - ZONE_TEST_LOOKBACK);
+          for (var k = from; k < bars.length; k++){
+            var b = bars[k];
+            if (b.time < ob.leftTime) continue;
+            formation += 1;
+            if (formation > 2 && b.high >= ob.btm - tol && b.low <= ob.top + tol) tests += 1;
+          }
+          var quality = pct < 15 ? "LOW VOLUME"
+            : tests === 0 ? "FRESH"
+            : tests <= 2 ? "STRONG"
+            : tests <= 5 ? "TESTED"
+            : tests <= 7 ? "WEAKENING" : "EXHAUSTED";
+          return { side: ob.bull ? "demand" : "supply", top: ob.top, bottom: ob.btm, avg: ob.avg,
+                   time: ob.leftTime, volume: ob.volume, volPct: pct, taps: tests,
+                   quality: quality, buyBars: ob.buyBars, sellBars: ob.sellBars };
+        });
+      }
+
+      // Fair value gaps: three-candle imbalance; a zone is dropped once
+      // a later bar trades through its far edge (gap fully filled).
+      var fvgs = [];
+      for (var f = 2; f < bars.length; f++){
+        var cur = bars[f], prev2 = bars[f - 2];
+        for (var g = fvgs.length - 1; g >= 0; g--){
+          if (fvgs[g].dir === 1 ? cur.low <= fvgs[g].bottom : cur.high >= fvgs[g].top) fvgs.splice(g, 1);
+        }
+        if (cur.low > prev2.high) fvgs.push({ dir:1, top: cur.low, bottom: prev2.high, time: cur.time });
+        else if (cur.high < prev2.low) fvgs.push({ dir:-1, top: prev2.low, bottom: cur.high, time: cur.time });
+      }
+      var fvOut = fvgs.filter(function(z){ return z.dir === 1; }).slice(-FVG_NUM)
+        .concat(fvgs.filter(function(z){ return z.dir === -1; }).slice(-FVG_NUM));
+
+      return {
+        events: events, itrend: itrend, trend: trend,
+        zones: withObs ? finish(bearObs).concat(finish(bullObs)) : [],
+        fvgs: fvOut
+      };
     }
 
     function computeIndicators(){
       var cs = state.candles;
       state.zones = []; state.fvgs = []; state.events = [];
       if (cs.length < 30) return;
-
-      /* ---- market structure: BOS / CHoCH (internal lookback 5) ---- */
-      var pv = pivots(cs, 5);
-      var trend = 0; // 1 bull, -1 bear, 0 unknown
-      var curPH = null, curPL = null, lastSwingLowIdx = 0, lastSwingHighIdx = 0;
-      var evs = [];
-      var phi = 0, pli = 0;
-      for (var i = 0; i < cs.length; i++){
-        while (phi < pv.ph.length && pv.ph[phi].idx + 5 <= i) { curPH = pv.ph[phi]; lastSwingHighIdx = pv.ph[phi].idx; phi++; }
-        while (pli < pv.pl.length && pv.pl[pli].idx + 5 <= i) { curPL = pv.pl[pli]; lastSwingLowIdx = pv.pl[pli].idx; pli++; }
-        if (curPH && cs[i].close > curPH.price) {
-          var upEv = { dir:1, type: trend === -1 ? "CHoCH" : "BOS", level: curPH.price,
-                       t1: curPH.time, t2: cs[i].time, idx:i, legFrom: lastSwingLowIdx };
-          evs.push(upEv); trend = 1; curPH = null;
-        }
-        if (curPL && cs[i].close < curPL.price) {
-          var dnEv = { dir:-1, type: trend === 1 ? "CHoCH" : "BOS", level: curPL.price,
-                       t1: curPL.time, t2: cs[i].time, idx:i, legFrom: lastSwingHighIdx };
-          evs.push(dnEv); trend = -1; curPL = null;
-        }
-      }
-      state.events = evs.slice(-14);
-
-      /* ---- volumetric order blocks from structure breaks ---- */
-      var maxVol = 0;
-      for (var k = 0; k < cs.length; k++) if (cs[k].volume > maxVol) maxVol = cs[k].volume;
-      var zones = [];
-      for (var e = 0; e < evs.length; e++){
-        var ev = evs[e], ob = null, oi;
-        if (ev.dir === 1) {           // bullish break -> demand block: last down candle of the leg
-          for (oi = ev.idx; oi >= ev.legFrom; oi--) if (cs[oi].close < cs[oi].open) { ob = cs[oi]; break; }
-          if (!ob) ob = cs[ev.legFrom];
-          zones.push(makeZone("demand", ob, ev.idx, maxVol));
-        } else {                      // bearish break -> supply block: last up candle of the leg
-          for (oi = ev.idx; oi >= ev.legFrom; oi--) if (cs[oi].close > cs[oi].open) { ob = cs[oi]; break; }
-          if (!ob) ob = cs[ev.legFrom];
-          zones.push(makeZone("supply", ob, ev.idx, maxVol));
-        }
-      }
-      // mitigation (Absolute) + TAP counting
-      zones = zones.filter(function(z){
-        z.taps = 0;
-        for (var i = z.createdIdx + 1; i < cs.length; i++){
-          if (z.side === "supply" && cs[i].close > z.top) return false;
-          if (z.side === "demand" && cs[i].close < z.bottom) return false;
-          if (cs[i].low <= z.top && cs[i].high >= z.bottom) z.taps++;
-        }
-        z.quality = z.taps === 0 ? (z.volPct >= 55 ? "STRONG" : "FRESH")
-                  : z.taps === 1 ? "TESTED" : z.taps === 2 ? "WEAKENING" : "EXHAUSTED";
-        return true;
-      });
-      var sup = zones.filter(function(z){ return z.side === "supply"; }).slice(-5);
-      var dem = zones.filter(function(z){ return z.side === "demand"; }).slice(-5);
-      state.zones = sup.concat(dem);
-
-      /* ---- fair value gaps ---- */
-      var fv = [];
-      for (var f = 2; f < cs.length; f++){
-        if (cs[f].low > cs[f-2].high) fv.push({ dir:1, top: cs[f].low, bottom: cs[f-2].high, time: cs[f-1].time, idx:f });
-        else if (cs[f].high < cs[f-2].low) fv.push({ dir:-1, top: cs[f-2].low, bottom: cs[f].high, time: cs[f-1].time, idx:f });
-      }
-      fv = fv.filter(function(g){
-        for (var i = g.idx + 1; i < cs.length; i++){
-          if (g.dir === 1 && cs[i].low <= g.bottom) return false;
-          if (g.dir === -1 && cs[i].high >= g.top) return false;
-        }
-        return true;
-      });
-      state.fvgs = fv.slice(-12);
-    }
-
-    function makeZone(side, candle, createdIdx, maxVol){
-      return { side: side, top: candle.high, bottom: candle.low, time: candle.time,
-               createdIdx: createdIdx, volume: candle.volume,
-               volPct: maxVol > 0 ? Math.round(candle.volume / maxVol * 100) : 0, taps: 0, quality: "FRESH" };
+      var res = runIndicator(cs, true);
+      state.zones = res.zones;
+      state.fvgs = res.fvgs;
+      state.events = res.events.filter(function(e){ return e.drawn; }).slice(-14)
+        .map(function(e){ return { dir: e.dir, type: e.type, level: e.price, t1: e.t1, t2: e.t2 }; });
     }
 
     /* ================= overlay rendering (pooled DOM, synced every frame) =================
@@ -601,10 +774,20 @@
       function Y(p){ var y = series.priceToCoordinate(p); return y == null ? null : y; }
 
       if (state.showZones) {
+        // Bar spacing in px, for the activity-bar lengths (Pine draws
+        // them in bar units: blVP / brVP).
+        var lastC = state.candles[state.candles.length - 1];
+        var prevC = state.candles[state.candles.length - 2];
+        var xLast = lastC ? X(lastC.time) : null;
+        var barSpacing = 0;
+        if (lastC && prevC) {
+          var xa = X(prevC.time);
+          if (xa != null && xLast != null) barSpacing = Math.max(0, xLast - xa);
+        }
         state.zones.forEach(function(z, i){
           var key = "z" + z.side + i;
           var x1 = X(z.time); if (x1 == null) return;
-          var yT = Y(z.top), yB = Y(z.bottom); if (yT == null || yB == null) return;
+          var yT = Y(z.top), yB = Y(z.bottom), yM = Y(z.avg); if (yT == null || yB == null || yM == null) return;
           if (x1 > paneW || yB < 0 || yT > paneH) return;
           used[key] = 1;
           var el = getEl(key, "zone");
@@ -614,9 +797,40 @@
           el.style.top = yT + "px";
           el.style.width = (paneW - left) + "px";
           el.style.height = Math.max(2, yB - yT) + "px";
-          var bg = z.side === "supply" ? "rgba(220,38,38,0.10)" : "rgba(37,99,235,0.10)";
-          var bc = z.side === "supply" ? "rgba(220,38,38,0.55)" : "rgba(37,99,235,0.55)";
+          var bg = z.side === "supply" ? "rgba(220,38,38,0.10)" : "rgba(22,163,74,0.10)";
+          var bc = z.side === "supply" ? "rgba(220,38,38,0.55)" : "rgba(22,163,74,0.55)";
           if (el._bg !== bg) { el._bg = bg; el.style.background = bg; el.style.borderColor = bc; }
+          // Inner buy/sell activity bar at the zone's left edge: green
+          // (buy) segment across the top half, red (sell) across the
+          // bottom half, lengths from the script's activity cycle.
+          var maxTab = Math.max(0, paneW - left);
+          var buyW = Math.min(z.buyBars * barSpacing, maxTab);
+          if (buyW > 0 && yM > yT) {
+            var kb = "zb" + z.side + i; used[kb] = 1;
+            var tb = getEl(kb, "act-buy");
+            tb.style.display = "";
+            tb.style.left = left + "px"; tb.style.top = yT + "px";
+            tb.style.width = buyW + "px"; tb.style.height = Math.max(1, yM - yT) + "px";
+          }
+          var sellW = Math.min(z.sellBars * barSpacing, maxTab);
+          if (sellW > 0 && yB > yM) {
+            var ks = "zs" + z.side + i; used[ks] = 1;
+            var tsl = getEl(ks, "act-sell");
+            tsl.style.display = "";
+            tsl.style.left = left + "px"; tsl.style.top = yM + "px";
+            tsl.style.width = sellW + "px"; tsl.style.height = Math.max(1, yB - yM) + "px";
+          }
+          // Dashed middle line at the zone average, zone start to the
+          // last bar (the script's middle line).
+          if (xLast != null && xLast > left) {
+            var km = "zm" + z.side + i; used[km] = 1;
+            var ml = getEl(km, "midline");
+            ml.style.display = "";
+            ml.style.left = left + "px"; ml.style.top = yM + "px";
+            ml.style.width = (Math.min(paneW, xLast) - left) + "px";
+            var mc = z.side === "supply" ? "rgba(220,38,38,0.6)" : "rgba(22,163,74,0.6)";
+            if (ml._col !== mc) { ml._col = mc; ml.style.borderTopColor = mc; }
+          }
           var h = yB - yT, sig, html = "";
           if (h >= 30) {
             sig = "L|" + z.side + "|" + z.quality + "|" + z.volume + "|" + z.volPct + "|" + z.taps;
@@ -678,21 +892,20 @@
       for (var k in pool) if (!used[k]) pool[k].style.display = "none";
     }
 
-    /* ================= MTF direction strip ================= */
+    /* ================= MTF direction strip =================
+       Each chip is that timeframe's INTERNAL trend from the same Pine
+       replay that builds the zones (not a price-momentum shortcut);
+       OVERALL follows the script's scanner rule: BUY / SELL only when
+       at least 4 of the 5 timeframes agree. */
     function loadMTF(){
       var dirs = [];
       var pending = MTF_TFS.length;
       MTF_TFS.forEach(function(m, idx){
-        fetch(WORKER + "/candles?timeframe=" + m.worker + "&limit=60")
+        fetch(WORKER + "/candles?timeframe=" + m.worker + "&limit=200")
           .then(function(r){ return r.json(); })
           .then(function(raw){
             var cs = parseCandles(raw);
-            var dir = 0;
-            if (cs.length >= 12) {
-              var a = cs[cs.length - 12].close, b = cs[cs.length - 1].close;
-              dir = b > a ? 1 : b < a ? -1 : 0;
-            }
-            dirs[idx] = dir;
+            dirs[idx] = cs.length >= 30 ? runIndicator(cs, false).itrend : 0;
           })
           .catch(function(){ dirs[idx] = 0; })
           .then(function(){
@@ -709,7 +922,7 @@
         var arr = d > 0 ? "▲" : d < 0 ? "▼" : "•";
         html += '<span class="mtf-chip ' + cls + '">' + m.label + ' <span class="arr">' + arr + "</span></span>";
       });
-      var overall = ups >= 3 ? 1 : dns >= 3 ? -1 : 0;
+      var overall = ups >= 4 ? 1 : dns >= 4 ? -1 : 0;
       var oTxt = overall === 1 ? "OVERALL BUY" : overall === -1 ? "OVERALL SELL" : "OVERALL —";
       var oCls = overall === 1 ? "up" : overall === -1 ? "down" : "";
       html += '<span class="mtf-chip overall ' + oCls + '">' + oTxt + "</span>";
@@ -782,7 +995,12 @@
       }
     }
 
-    /* ================= toggles / collapse ================= */
+    /* ================= toggles / fullscreen =================
+       There is deliberately no collapse control: the gold price is
+       never hidden. Full screen uses the standard Fullscreen API; in
+       fullscreen the .fs rules leave only the chart and the timeframe
+       bar (timeframe buttons + the MTF trend strip with OVERALL) on
+       screen, and exiting fullscreen restores the normal layout. */
     function bindToggle(id, key){
       $(id).addEventListener("click", function(){
         state[key] = !state[key];
@@ -794,11 +1012,18 @@
     bindToggle("togStruct", "showStruct");
     bindToggle("togFvg", "showFvg");
 
-    $("collapseBtn").addEventListener("click", function(){
-      var c = document.body.classList.toggle("collapsed");
-      this.textContent = c ? "▸" : "▾";
-      this.setAttribute("aria-expanded", c ? "false" : "true");
+    $("fsBtn").addEventListener("click", function(){
+      if (document.fullscreenElement) {
+        if (document.exitFullscreen) document.exitFullscreen();
+      } else if (document.documentElement.requestFullscreen) {
+        var p = document.documentElement.requestFullscreen();
+        if (p && p.catch) p.catch(function(){});
+      }
+    });
+    document.addEventListener("fullscreenchange", function(){
+      document.body.classList.toggle("fs", !!document.fullscreenElement);
       resizeChart();
+      fitTfBar();
     });
 
     /* ================= boot + timers ================= */
