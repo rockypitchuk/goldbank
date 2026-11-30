@@ -6,6 +6,9 @@
     <meta name="color-scheme" content="light" />
     <link rel="icon" href="data:," />
     <title>Live Gold Chart — XAUUSD</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&display=swap" rel="stylesheet" />
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
     <style>
       :root{
@@ -84,21 +87,21 @@
       .tf-menu button{display:flex;width:100%;align-items:center;justify-content:space-between;border:0;background:transparent;border-radius:6px;padding:0 10px;font-weight:600;font-size:13px;color:var(--ink);}
       .tf-menu button.active{background:var(--chip);}
       .mtf{display:flex;align-items:center;gap:4px;margin-left:auto;flex:none;overflow:hidden;}
-      /* Fullscreen only: indicator name centred in the timeframe bar's
-         middle gap (timeframes left, trend strip right). */
+      /* Fullscreen only: indicator name in the timeframe bar, in normal
+         flow between the timeframe buttons (left) and the trend strip
+         (right) — never absolutely positioned, so it can never overlap
+         the chips. It is set in Oswald, a condensed face, so it stays
+         narrow enough to fit on a phone in fullscreen; it is never
+         hidden. Auto margins on both the title and the trend strip
+         split the spare space evenly, which keeps the title centred
+         in the gap. fitTfBar() counts the title's width when deciding
+         how many timeframe buttons fit beside it. */
       .fs-title{display:none;}
       body.fs .fs-title{
-        display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
-        font-size:15px;font-weight:800;letter-spacing:.1em;color:#000;white-space:nowrap;pointer-events:none;
+        display:block;flex:none;margin-left:auto;
+        font-family:"Oswald","Arial Narrow","Helvetica Neue Condensed",sans-serif;
+        font-size:15px;font-weight:700;letter-spacing:.05em;color:#000;white-space:nowrap;
       }
-      /* The centred title only earns its place when the bar genuinely
-         has room for timeframes + title + trend strip side by side.
-         On narrow screens (phones in fullscreen) it overlapped the
-         timeframe buttons, so it is hidden outright below 1024px;
-         above that, JS (fitTfBar) also hides it via .no-room whenever
-         the measured widths would still collide. */
-      body.fs .fs-title.no-room{display:none;}
-      @media (max-width:1023px){ body.fs .fs-title{display:none;} }
       .mtf-chip{
         display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;
         background:var(--chip);border-radius:6px;padding:4px 7px;white-space:nowrap;font-variant-numeric:tabular-nums;
@@ -186,6 +189,17 @@
         .mtf-chip{padding:4px 5px;font-size:10.5px;}
         .tf-btn{padding:0 7px;min-width:2.2rem;font-size:12.5px;}
       }
+      /* Phone in fullscreen: everything on the bar shrinks a step so
+         timeframes + condensed title + trend chips share one row with
+         no overlap and nothing clipped. */
+      @media (max-width:560px){
+        body.fs .tfbar{gap:3px;padding:6px 6px;}
+        body.fs .fs-title{font-size:12.5px;letter-spacing:.04em;}
+        body.fs .mtf{gap:3px;}
+        body.fs .mtf-chip{padding:3px 4px;font-size:10px;gap:3px;}
+        body.fs .tf-btn{padding:0 5px;min-width:2rem;}
+        body.fs .tf-menu-btn{width:2rem;}
+      }
     </style>
   </head>
   <body>
@@ -209,7 +223,7 @@
     </header>
 
     <div class="tfbar" id="tfbar">
-      <div id="tfBtns" style="display:flex;gap:4px;align-items:center;overflow:hidden;"></div>
+      <div id="tfBtns" style="display:flex;gap:4px;align-items:center;overflow:hidden;flex:0 1 auto;min-width:0;"></div>
       <button class="tf-menu-btn" id="tfMenuBtn" aria-label="All timeframes" aria-haspopup="true">⋯</button>
       <div class="tf-menu" id="tfMenu" role="menu"></div>
       <div class="fs-title" aria-hidden="true">GOLD BANK INDICATOR</div>
@@ -1059,39 +1073,30 @@
       loadCandles(tf);
     }
     function fitTfBar(){
-      // keep the bar one line: hide buttons that don't fit; they stay in the ⋯ menu
+      // Keep the bar one clean line: timeframe buttons that don't fit
+      // are hidden (they stay reachable in the ⋯ menu). The space
+      // reserved is the bar width minus the trend strip, the ⋯ button,
+      // the bar's own padding/gaps — and, in fullscreen, the condensed
+      // GOLD BANK INDICATOR title, which now sits in normal flow and
+      // is always shown. The active timeframe's button is never hidden,
+      // so the left group is always complete and unclipped.
       var bar = $("tfbar"), mtf = $("mtf");
       var btns = tfBtnsBox.children;
       for (var i = 0; i < btns.length; i++) btns[i].style.display = "";
-      var avail = bar.clientWidth - mtf.offsetWidth - 70;
+      var title = document.querySelector(".fs-title");
+      var titleW = (document.body.classList.contains("fs") && title) ? title.offsetWidth + 10 : 0;
+      var menuW = $("tfMenuBtn").offsetWidth + 8;
+      var avail = bar.clientWidth - mtf.offsetWidth - menuW - titleW - 28;
       var usedW = 0;
       for (var j = 0; j < btns.length; j++){
-        usedW += btns[j].offsetWidth + 4;
-        if (usedW > avail && j > 0) btns[j].style.display = "none";
+        var w = btns[j].offsetWidth + 4;
+        var isActive = btns[j].dataset.tf === state.tf.id;
+        if (!isActive && usedW + w > avail && j > 0) {
+          btns[j].style.display = "none";
+        } else {
+          usedW += w;
+        }
       }
-      updateFsTitle();
-    }
-    function updateFsTitle(){
-      // Fullscreen centre title: show it only when the centred title
-      // genuinely clears both the timeframe buttons (left) and the
-      // MTF trend strip (right) with room to spare; otherwise hide it
-      // so nothing overlaps. (CSS also hides it outright < 1024px.)
-      var title = document.querySelector(".fs-title");
-      if (!title) return;
-      if (!document.body.classList.contains("fs")) { title.classList.remove("no-room"); return; }
-      title.classList.remove("no-room");
-      var bar = $("tfbar"), mtf = $("mtf");
-      var barW = bar.clientWidth;
-      var titleW = title.offsetWidth;
-      if (!barW || !titleW) return;
-      var menuBtn = $("tfMenuBtn");
-      var leftW = tfBtnsBox.offsetWidth + (menuBtn ? menuBtn.offsetWidth : 0) + 18;
-      var rightW = mtf.offsetWidth + 10;
-      var titleLeft = (barW - titleW) / 2;
-      var titleRight = titleLeft + titleW;
-      var gap = 14;
-      var fits = titleLeft >= leftW + gap && titleRight <= barW - rightW - gap;
-      title.classList.toggle("no-room", !fits);
     }
 
     /* ================= toggles / fullscreen =================
