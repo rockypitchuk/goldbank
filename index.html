@@ -84,6 +84,14 @@
       .tf-menu button{display:flex;width:100%;align-items:center;justify-content:space-between;border:0;background:transparent;border-radius:6px;padding:0 10px;font-weight:600;font-size:13px;color:var(--ink);}
       .tf-menu button.active{background:var(--chip);}
       .mtf{display:flex;align-items:center;gap:4px;margin-left:auto;flex:none;overflow:hidden;}
+      /* Fullscreen only: indicator name centred in the timeframe bar's
+         middle gap (timeframes left, trend strip right). */
+      .fs-title{display:none;}
+      body.fs .fs-title{
+        display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+        font-size:15px;font-weight:800;letter-spacing:.1em;color:#000;white-space:nowrap;pointer-events:none;
+      }
+      @media (max-width:700px){ body.fs .fs-title{font-size:11px;letter-spacing:.05em;} }
       .mtf-chip{
         display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;
         background:var(--chip);border-radius:6px;padding:4px 7px;white-space:nowrap;font-variant-numeric:tabular-nums;
@@ -193,6 +201,7 @@
       <div id="tfBtns" style="display:flex;gap:4px;align-items:center;overflow:hidden;"></div>
       <button class="tf-menu-btn" id="tfMenuBtn" aria-label="All timeframes" aria-haspopup="true">⋯</button>
       <div class="tf-menu" id="tfMenu" role="menu"></div>
+      <div class="fs-title" aria-hidden="true">GOLD BANK INDICATOR</div>
       <div class="mtf" id="mtf"></div>
     </div>
 
@@ -213,7 +222,7 @@
     </div>
 
     <footer>
-      <span>Feed: XAUUSD via Tickwire, proxied by your Cloudflare Worker — no API key in this page.</span>
+      <span>Feed: XAUUSD via Tickwire, proxied by your Cloudflare Worker — no API key in this page. Zone volumes are this feed's MT5 tick volume; TradingView's feed counts ticks differently, so zone volume and % differ there.</span>
       <span id="footTime"></span>
     </footer>
 
@@ -229,8 +238,8 @@
       { id:"1h",  label:"1h",  worker:"1h",  secs:3600 },
       { id:"4h",  label:"4h",  worker:"4h",  secs:14400 },
       { id:"1d",  label:"1d",  worker:"1d",  secs:86400 },
-      { id:"1w",  label:"1w",  worker:"1w",  secs:604800 },
-      { id:"1M",  label:"1M",  worker:"1mn", secs:2592000 }
+      { id:"1w",  label:"1w",  worker:"1w",  secs:604800, limit:200 },
+      { id:"1M",  label:"1M",  worker:"1mn", secs:2592000, limit:100, timeout:45000 }
     ];
     var MTF_TFS = [
       { label:"5M", worker:"5m" }, { label:"15M", worker:"15m" },
@@ -326,12 +335,51 @@
       return out;
     }
 
+    /* Fetch JSON with a hard timeout and 429 awareness. The week/month
+       timeframes are slow upstream and Tickwire rate-limits bursts
+       (HTTP 429): an unbounded fetch left "Loading candles…" spinning
+       forever and held the upstream in-flight slots so every later
+       timeframe switch failed too. Every load now resolves or fails
+       within the timeout, failures surface as a message, and retries
+       back off (honouring Retry-After) instead of hammering. */
+    var candleSeq = 0, candleRetryTimer = null, candleRetryDelay = 5000;
+    function fetchJson(url, timeoutMs){
+      var ctrl = ("AbortController" in window) ? new AbortController() : null;
+      var to = setTimeout(function(){ if (ctrl) ctrl.abort(); }, timeoutMs || 15000);
+      function done(){ clearTimeout(to); }
+      return fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
+        .then(function(r){
+          if (r.status === 429) {
+            var ra = parseInt(r.headers.get("Retry-After") || "", 10);
+            var e429 = new Error("rate limited");
+            e429.rateLimited = true;
+            e429.retryAfterMs = isFinite(ra) ? ra * 1000 : 0;
+            throw e429;
+          }
+          if (!r.ok) throw new Error("http " + r.status);
+          return r.json();
+        })
+        .then(function(j){ done(); return j; }, function(e){ done(); throw e; });
+    }
+    function scheduleCandleRetry(tf, err){
+      if (candleRetryTimer) clearTimeout(candleRetryTimer);
+      var delay = err && err.rateLimited
+        ? Math.min(60000, Math.max(8000, err.retryAfterMs || 15000))
+        : candleRetryDelay;
+      candleRetryDelay = Math.min(30000, candleRetryDelay * 2);
+      candleRetryTimer = setTimeout(function(){
+        candleRetryTimer = null;
+        if (state.tf.id === tf.id) loadCandles(tf);
+      }, delay);
+    }
+
     function loadCandles(tf){
-      return fetch(WORKER + "/candles?timeframe=" + encodeURIComponent(tf.worker) + "&limit=500")
-        .then(function(r){ if (!r.ok) throw new Error("candles " + r.status); return r.json(); })
+      var seq = ++candleSeq;
+      return fetchJson(WORKER + "/candles?timeframe=" + encodeURIComponent(tf.worker) + "&limit=" + (tf.limit || 500), tf.timeout || 20000)
         .then(function(raw){
           var cs = parseCandles(raw);
-          if (tf.id !== state.tf.id) return;           // user switched meanwhile
+          if (seq !== candleSeq || tf.id !== state.tf.id) return;  // user switched meanwhile
+          candleRetryDelay = 5000;
           // Preserve the reader's view across this periodic reload:
           // setData() on its own shifts the candles under the reader
           // every minute, which reads as the candles "moving".
@@ -361,14 +409,24 @@
           if (cs.length) { $("empty").style.display = "none"; }
           else { $("empty").textContent = "No candles returned for this timeframe."; $("empty").style.display = "flex"; }
         })
-        .catch(function(){
-          if (!state.candles.length) { $("empty").textContent = "Could not load candles from the feed. Retrying automatically…"; $("empty").style.display = "flex"; }
+        .catch(function(err){
+          if (seq !== candleSeq || tf.id !== state.tf.id) return;
+          // Always surface the failure for the CURRENT timeframe (the old
+          // code only did so when no candles were loaded at all, which is
+          // why a failed switch left "Loading candles…" up forever) and
+          // retry with backoff; switching timeframe stays live throughout.
+          $("empty").textContent = err && err.rateLimited
+            ? "Feed busy — retrying…"
+            : "Could not load candles from the feed. Retrying automatically…";
+          $("empty").style.display = "flex";
+          scheduleCandleRetry(tf, err);
         });
     }
 
+    var quoteBackoffUntil = 0;
     function pollQuote(){
-      fetch(WORKER + "/quote")
-        .then(function(r){ if (!r.ok) throw new Error("quote " + r.status); return r.json(); })
+      if (Date.now() < quoteBackoffUntil) return;   // rate-limited: rest, don't hammer
+      fetchJson(WORKER + "/quote", 10000)
         .then(function(q){
           var bid = +q.bid, ask = +q.ask;
           if (isNaN(bid) || isNaN(ask)) throw new Error("bad quote");
@@ -386,14 +444,16 @@
           updateLastCandle(mid);
           $("footTime").textContent = "Quote " + new Date().toLocaleTimeString("en-GB");
         })
-        .catch(function(){
+        .catch(function(err){
+          quoteBackoffUntil = Date.now() + (err && err.rateLimited
+            ? Math.min(60000, Math.max(15000, err.retryAfterMs || 0))
+            : 8000);
           setStatus("off", "Feed unreachable — retrying");
         });
     }
 
     function loadDay(){
-      fetch(WORKER + "/candles?timeframe=1d&limit=5")
-        .then(function(r){ return r.json(); })
+      fetchJson(WORKER + "/candles?timeframe=1d&limit=5", 15000)
         .then(function(raw){
           var cs = parseCandles(raw);
           if (cs.length) {
@@ -482,6 +542,16 @@
          lookback), quality from volume % and TAP;
          the buy/sell activity lengths (buyBars / sellBars) drive the
          green/red bar drawn inside each zone.
+       Volume note (verified 2026-11-30 against the live 1h feed): the
+       script's volume is the formation candle's tick volume and the %
+       its share of the shown same-side zones — the engine reproduces
+       the user's TradingView zone identity, quality and TAP exactly
+       (e.g. the 1h STRONG / TAP 1 demand zone). The absolute volume and
+       % still differ from TradingView because tick volume is counted
+       per feed: this page's MT5 (MetaQuotes-Demo) feed reports ~30k
+       ticks for that candle where TradingView's feed reports ~63k, and
+       every candle scales differently, so the shares move too. That is
+       a data-provenance difference, not a formula difference.
        The previous build's zones came from a simplified shortcut (last
        opposite candle of the leg, full-candle height, % of the series
        max volume) that did NOT match the script — replaced wholesale. */
@@ -895,8 +965,7 @@
       var dirs = [];
       var pending = MTF_TFS.length;
       MTF_TFS.forEach(function(m, idx){
-        fetch(WORKER + "/candles?timeframe=" + m.worker + "&limit=200")
-          .then(function(r){ return r.json(); })
+        fetchJson(WORKER + "/candles?timeframe=" + m.worker + "&limit=200", 15000)
           .then(function(raw){
             var cs = parseCandles(raw);
             dirs[idx] = cs.length >= 30 ? runIndicator(cs, false).itrend : 0;
@@ -974,6 +1043,8 @@
         b.classList.toggle("active", b.dataset.tf === tf.id);
       });
       $("empty").textContent = "Loading candles…"; $("empty").style.display = "flex";
+      if (candleRetryTimer) { clearTimeout(candleRetryTimer); candleRetryTimer = null; }
+      candleRetryDelay = 5000;
       loadCandles(tf);
     }
     function fitTfBar(){
