@@ -108,7 +108,6 @@
       .tog[aria-pressed="true"]{color:var(--ink);border-color:var(--ink);}
       .tog[aria-pressed="true"]::before{background:#16a34a;}
       .toggles .spacer{flex:1;}
-      .dl-btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:0 12px;font-size:12.5px;font-weight:700;color:var(--ink);}
 
       /* ---------- chart ---------- */
       #chart-wrap{position:relative;flex:1;min-height:0;background:#fff;}
@@ -190,8 +189,6 @@
       <button class="tog" id="togZones" aria-pressed="true">Supply / Demand zones</button>
       <button class="tog" id="togStruct" aria-pressed="false">BOS / CHoCH</button>
       <button class="tog" id="togFvg" aria-pressed="false">FVG</button>
-      <div class="spacer"></div>
-      <button class="dl-btn" id="dlBtn">Download index.html</button>
     </div>
 
     <div id="chart-wrap">
@@ -281,9 +278,22 @@
       if (!chart) return;
       var w = $("chart-wrap");
       chart.resize(w.clientWidth, w.clientHeight);
-      var ps = 64;
-      try { ps = chart.priceScale("right").width(); } catch(e){}
-      $("overlay").style.width = Math.max(0, w.clientWidth - ps) + "px";
+      // Size the overlay to the chart pane itself (authoritative pane width
+      // from the time scale; pane height from the pane canvas) so overlay
+      // coordinates line up with candle coordinates exactly.
+      var pw = 0;
+      try { pw = chart.timeScale().width(); } catch(e){}
+      if (!pw) {
+        var ps = 64;
+        try { ps = chart.priceScale("right").width(); } catch(e){}
+        pw = Math.max(0, w.clientWidth - ps);
+      }
+      $("overlay").style.width = pw + "px";
+      var cvs = $("chart").querySelector("canvas");
+      if (cvs) {
+        var ph = cvs.getBoundingClientRect().height;
+        if (ph > 0) $("overlay").style.height = ph + "px";
+      }
       requestRender();
     }
     new ResizeObserver(resizeChart).observe($("chart-wrap"));
@@ -310,8 +320,30 @@
         .then(function(raw){
           var cs = parseCandles(raw);
           if (tf.id !== state.tf.id) return;           // user switched meanwhile
+          // Preserve the reader's view across this periodic reload:
+          // setData() on its own shifts the candles under the reader
+          // every minute, which reads as the candles "moving".
+          var prevRange = null, liveEdge = false;
+          var prevLast = state.candles.length ? state.candles[state.candles.length - 1].time : 0;
+          if (chart && state.candles.length) {
+            try { prevRange = chart.timeScale().getVisibleRange(); } catch(e){}
+            if (prevRange && prevRange.to >= prevLast) liveEdge = true;
+          }
           state.candles = cs;
           if (series) series.setData(cs.map(function(c){ return { time:c.time, open:c.open, high:c.high, low:c.low, close:c.close }; }));
+          if (chart && prevRange && cs.length) {
+            try {
+              if (liveEdge) {
+                // Was watching the latest candle: keep the same span,
+                // shifted so the newest candle stays in view.
+                var span = prevRange.to - prevRange.from;
+                var newTo = cs[cs.length - 1].time + Math.max(0, prevRange.to - prevLast);
+                chart.timeScale().setVisibleRange({ from: newTo - span, to: newTo });
+              } else {
+                chart.timeScale().setVisibleRange(prevRange);
+              }
+            } catch(e){}
+          }
           computeIndicators();
           requestRender();
           if (cs.length) { $("empty").style.display = "none"; }
@@ -398,14 +430,19 @@
       var cs = state.candles;
       if (!cs.length) return;
       var last = cs[cs.length - 1];
-      var nowSec = Math.floor(Date.now() / 1000);
-      var tfSecs = state.tf.secs;
-      var barStart = state.tf.id === "1M"
-        ? Math.floor(last.time) // monthly bars: don't roll from clock math
-        : Math.floor(nowSec / tfSecs) * tfSecs;
-      if (state.tf.id !== "1M" && barStart > last.time) {
-        // a new bar should have started; wait for the periodic candle refresh
-        return;
+      if (state.tf.id !== "1M") {
+        // Roll to a fresh bar on BROKER time (the quote timestamp, parsed
+        // the same way as the candle times) once the current bar ends.
+        // The old code froze the candle until the next 60s reload, then
+        // it jumped; the local-clock math also mismatched broker bars.
+        var nowSec = state.quote ? Math.floor(state.quote.timeMs / 1000) : Math.floor(Date.now() / 1000);
+        if (nowSec >= last.time + state.tf.secs && nowSec < last.time + 2 * state.tf.secs) {
+          var nb = { time: last.time + state.tf.secs, open: last.close,
+                     high: Math.max(last.close, mid), low: Math.min(last.close, mid),
+                     close: mid, volume: 0 };
+          cs.push(nb);
+          last = nb;
+        }
       }
       last.close = mid;
       if (mid > last.high) last.high = mid;
@@ -510,27 +547,56 @@
                volPct: maxVol > 0 ? Math.round(candle.volume / maxVol * 100) : 0, taps: 0, quality: "FRESH" };
     }
 
-    /* ================= overlay rendering (pooled DOM) ================= */
+    /* ================= overlay rendering (pooled DOM, synced every frame) =================
+       EVERY overlay element — supply/demand blocks and their text, FVG
+       blocks and their FVG BULL / FVG BEAR labels, BOS/CHoCH lines and
+       their labels — is positioned purely from its candle's time and price
+       via the chart's coordinate API. The price scale re-scales vertically
+       whenever the live candle moves, and Lightweight Charts exposes no
+       event for that, so re-rendering only on horizontal scroll (the old
+       behaviour) left every element floating at stale pixels while the
+       candles moved underneath. Instead the overlay re-syncs on every
+       animation frame: pan, zoom, scroll, vertical rescale and live ticks
+       all keep each element glued to its exact candle. Elements are
+       pooled and merely hidden when off-pane (never destroyed), and label
+       HTML is rewritten only when its content actually changes — no
+       flicker, no drift. */
     var overlay = $("overlay");
     var pool = {};
     var renderQueued = false;
+    var syncStarted = false;
     function requestRender(){
       if (renderQueued) return;
       renderQueued = true;
       requestAnimationFrame(function(){ renderQueued = false; renderOverlay(); });
     }
+    function startOverlaySync(){
+      if (syncStarted) return;
+      syncStarted = true;
+      (function loop(){ renderOverlay(); requestAnimationFrame(loop); })();
+    }
     function getEl(key, cls){
       var el = pool[key];
       if (!el) { el = document.createElement("div"); el.className = cls; overlay.appendChild(el); pool[key] = el; }
-      el.className = cls;
+      if (el.className !== cls) { el.className = cls; el._sig = null; }
       return el;
     }
+    function setLabel(el, sig, html){
+      if (el._sig !== sig) { el._sig = sig; el.innerHTML = html; }
+    }
+    function hideAll(){
+      for (var k in pool) pool[k].style.display = "none";
+    }
     function renderOverlay(){
-      var used = {};
-      if (!chart || !series) { sweep(used); return; }
+      if (!chart || !series) return;
       var ts = chart.timeScale();
-      var paneW = overlay.clientWidth, paneH = overlay.clientHeight;
-      if (!paneW || !state.candles.length) { sweep(used); return; }
+      var paneW = 0;
+      try { paneW = ts.width(); } catch(e){}
+      if (!paneW) paneW = overlay.clientWidth;
+      var paneH = overlay.clientHeight;
+      if (!paneW || !paneH || !state.candles.length) { hideAll(); return; }
+      if (Math.abs(overlay.clientWidth - paneW) > 1) overlay.style.width = paneW + "px";
+      var used = {};
       function X(t){ var x = ts.timeToCoordinate(t); return x == null ? null : x; }
       function Y(p){ var y = series.priceToCoordinate(p); return y == null ? null : y; }
 
@@ -542,19 +608,25 @@
           if (x1 > paneW || yB < 0 || yT > paneH) return;
           used[key] = 1;
           var el = getEl(key, "zone");
-          el.style.left = Math.max(0, x1) + "px";
+          var left = Math.max(0, x1);
+          el.style.display = "";
+          el.style.left = left + "px";
           el.style.top = yT + "px";
-          el.style.width = (paneW - Math.max(0, x1)) + "px";
+          el.style.width = (paneW - left) + "px";
           el.style.height = Math.max(2, yB - yT) + "px";
-          if (z.side === "supply") { el.style.background = "rgba(220,38,38,0.10)"; el.style.borderColor = "rgba(220,38,38,0.55)"; }
-          else { el.style.background = "rgba(37,99,235,0.10)"; el.style.borderColor = "rgba(37,99,235,0.55)"; }
-          var h = yB - yT;
+          var bg = z.side === "supply" ? "rgba(220,38,38,0.10)" : "rgba(37,99,235,0.10)";
+          var bc = z.side === "supply" ? "rgba(220,38,38,0.55)" : "rgba(37,99,235,0.55)";
+          if (el._bg !== bg) { el._bg = bg; el.style.background = bg; el.style.borderColor = bc; }
+          var h = yB - yT, sig, html = "";
           if (h >= 30) {
-            el.innerHTML = '<div class="zlabel"><div class="q">' + (z.side === "supply" ? "SUPPLY" : "DEMAND") + " · " + z.quality + '</div>' +
+            sig = "L|" + z.side + "|" + z.quality + "|" + z.volume + "|" + z.volPct + "|" + z.taps;
+            html = '<div class="zlabel"><div class="q">' + (z.side === "supply" ? "SUPPLY" : "DEMAND") + " · " + z.quality + '</div>' +
               '<div class="m">Vol ' + fmt(z.volume, 0) + " · " + z.volPct + "% · TAP " + z.taps + "</div></div>";
           } else if (h >= 15) {
-            el.innerHTML = '<div class="zlabel"><div class="m">' + z.quality + " · " + z.volPct + "% · TAP " + z.taps + "</div></div>";
-          } else el.innerHTML = "";
+            sig = "S|" + z.side + "|" + z.quality + "|" + z.volPct + "|" + z.taps;
+            html = '<div class="zlabel"><div class="m">' + z.quality + " · " + z.volPct + "% · TAP " + z.taps + "</div></div>";
+          } else sig = "E";
+          setLabel(el, sig, html);
         });
       }
       if (state.showFvg) {
@@ -562,18 +634,21 @@
           var key = "f" + i;
           var x1 = X(g.time); if (x1 == null) return;
           var yT = Y(g.top), yB = Y(g.bottom); if (yT == null || yB == null) return;
-          if (x1 > paneW) return;
+          if (x1 > paneW || yB < 0 || yT > paneH) return;
           used[key] = 1;
           var el = getEl(key, "zone");
-          el.style.left = Math.max(0, x1) + "px";
+          var left = Math.max(0, x1);
+          el.style.display = "";
+          el.style.left = left + "px";
           el.style.top = yT + "px";
-          el.style.width = (paneW - Math.max(0, x1)) + "px";
+          el.style.width = (paneW - left) + "px";
           el.style.height = Math.max(2, yB - yT) + "px";
-          el.style.background = g.dir === 1 ? "rgba(22,163,74,0.10)" : "rgba(220,38,38,0.08)";
-          el.style.borderColor = g.dir === 1 ? "rgba(22,163,74,0.45)" : "rgba(220,38,38,0.45)";
+          var bg = g.dir === 1 ? "rgba(22,163,74,0.10)" : "rgba(220,38,38,0.08)";
+          var bc = g.dir === 1 ? "rgba(22,163,74,0.45)" : "rgba(220,38,38,0.45)";
+          if (el._bg !== bg) { el._bg = bg; el.style.background = bg; el.style.borderColor = bc; }
           if (yB - yT >= 14) {
-            el.innerHTML = '<div class="zlabel" style="color:' + (g.dir === 1 ? "#15803d" : "#b91c1c") + '">' + (g.dir === 1 ? "FVG BULL" : "FVG BEAR") + "</div>";
-          } else el.innerHTML = "";
+            setLabel(el, "F|" + g.dir, '<div class="zlabel" style="color:' + (g.dir === 1 ? "#15803d" : "#b91c1c") + '">' + (g.dir === 1 ? "FVG BULL" : "FVG BEAR") + "</div>");
+          } else setLabel(el, "E", "");
         });
       }
       if (state.showStruct) {
@@ -581,27 +656,26 @@
           var key = "s" + i, keyL = "sl" + i;
           var x1 = X(ev.t1), x2 = X(ev.t2), y = Y(ev.level);
           if (x1 == null || x2 == null || y == null) return;
-          if (x2 < 0 || x1 > paneW) return;
+          if (x2 < 0 || x1 > paneW || y < 0 || y > paneH) return;
           used[key] = 1; used[keyL] = 1;
-          var ln = getEl(key, "hline");
           var col = ev.dir === 1 ? "#15803d" : "#dc2626";
+          var ln = getEl(key, "hline");
+          ln.style.display = "";
           ln.style.left = Math.max(0, x1) + "px";
           ln.style.top = y + "px";
-          ln.style.width = (Math.min(paneW, x2) - Math.max(0, x1)) + "px";
-          ln.style.borderTopColor = col;
+          ln.style.width = Math.max(0, Math.min(paneW, x2) - Math.max(0, x1)) + "px";
+          if (ln._col !== col) { ln._col = col; ln.style.borderTopColor = col; }
           var tg = getEl(keyL, "tag");
+          tg.style.display = "";
           tg.style.left = Math.min(paneW - 24, Math.max(24, x2)) + "px";
           tg.style.top = (ev.dir === 1 ? y - 11 : y + 11) + "px";
-          tg.style.color = col;
-          tg.textContent = ev.type;
+          if (tg._col !== col) { tg._col = col; tg.style.color = col; }
+          if (tg.textContent !== ev.type) tg.textContent = ev.type;
         });
       }
-      sweep(used);
-    }
-    function sweep(used){
-      for (var k in pool) {
-        if (!used[k]) { pool[k].remove(); delete pool[k]; }
-      }
+      // Anything not drawn this frame is off-pane or toggled off: hide it,
+      // don't destroy it — it reappears in place when its candle does.
+      for (var k in pool) if (!used[k]) pool[k].style.display = "none";
     }
 
     /* ================= MTF direction strip ================= */
@@ -708,7 +782,7 @@
       }
     }
 
-    /* ================= toggles / collapse / download ================= */
+    /* ================= toggles / collapse ================= */
     function bindToggle(id, key){
       $(id).addEventListener("click", function(){
         state[key] = !state[key];
@@ -727,26 +801,9 @@
       resizeChart();
     });
 
-    $("dlBtn").addEventListener("click", function(){
-      var clone = document.documentElement.cloneNode(true);
-      var ch = clone.querySelector("#chart"); if (ch) ch.innerHTML = "";
-      var ov = clone.querySelector("#overlay"); if (ov) ov.innerHTML = "";
-      var pr = clone.querySelector("#price"); if (pr) pr.textContent = "—";
-      var cg = clone.querySelector("#chg"); if (cg) { cg.textContent = "—"; cg.className = "chg"; }
-      var ft = clone.querySelector("#footTime"); if (ft) ft.textContent = "";
-      var mt = clone.querySelector("#mtf"); if (mt) mt.innerHTML = "";
-      var em = clone.querySelector("#empty"); if (em) { em.textContent = "Loading candles…"; em.style.display = "flex"; }
-      var html = "<!doctype html>\n" + clone.outerHTML;
-      var blob = new Blob([html], { type: "text/html" });
-      var a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "index.html";
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
-    });
-
     /* ================= boot + timers ================= */
     initChart();
+    startOverlaySync();
     document.querySelectorAll(".tf-btn, .tf-menu button").forEach(function(b){
       b.classList.toggle("active", b.dataset.tf === state.tf.id);
     });
