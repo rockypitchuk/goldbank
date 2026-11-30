@@ -113,7 +113,7 @@
       #chart-wrap{position:relative;flex:1;min-height:0;background:#fff;}
       #chart{position:absolute;inset:0;}
       #overlay{position:absolute;left:0;top:0;bottom:0;overflow:hidden;pointer-events:none;z-index:5;}
-      .zone{position:absolute;border:1px solid;border-radius:2px;}
+      .zone{position:absolute;border:none;}
       /* Inner buy/sell activity bar (Pine blVP / brVP): green segment in
          the zone's top half, red segment in its bottom half, anchored at
          the zone's left edge; lengths grow with the script's activity
@@ -126,8 +126,8 @@
         font:var(--label-font);text-align:center;white-space:nowrap;color:var(--ink);
         text-shadow:0 0 4px rgba(255,255,255,.9),0 0 2px rgba(255,255,255,.9);
       }
-      .zone .zlabel .q{font-size:12px;letter-spacing:.04em;}
-      .zone .zlabel .m{font-weight:600;color:#33465c;}
+      .zone .zlabel .q{font-size:12px;letter-spacing:.04em;display:inline;}
+      .zone .zlabel .m{font-weight:600;color:var(--ink);display:inline;}
       .hline{position:absolute;height:0;border-top:2px dashed;}
       .tag{
         position:absolute;transform:translate(-50%,-50%);font:var(--label-font);
@@ -798,8 +798,7 @@
           el.style.width = (paneW - left) + "px";
           el.style.height = Math.max(2, yB - yT) + "px";
           var bg = z.side === "supply" ? "rgba(220,38,38,0.10)" : "rgba(22,163,74,0.10)";
-          var bc = z.side === "supply" ? "rgba(220,38,38,0.55)" : "rgba(22,163,74,0.55)";
-          if (el._bg !== bg) { el._bg = bg; el.style.background = bg; el.style.borderColor = bc; }
+          if (el._bg !== bg) { el._bg = bg; el.style.background = bg; }
           // Inner buy/sell activity bar at the zone's left edge: green
           // (buy) segment across the top half, red (sell) across the
           // bottom half, lengths from the script's activity cycle.
@@ -832,13 +831,9 @@
             if (ml._col !== mc) { ml._col = mc; ml.style.borderTopColor = mc; }
           }
           var h = yB - yT, sig, html = "";
-          if (h >= 30) {
+          if (h >= 15) {
             sig = "L|" + z.side + "|" + z.quality + "|" + z.volume + "|" + z.volPct + "|" + z.taps;
-            html = '<div class="zlabel"><div class="q">' + (z.side === "supply" ? "SUPPLY" : "DEMAND") + " · " + z.quality + '</div>' +
-              '<div class="m">Vol ' + fmt(z.volume, 0) + " · " + z.volPct + "% · TAP " + z.taps + "</div></div>";
-          } else if (h >= 15) {
-            sig = "S|" + z.side + "|" + z.quality + "|" + z.volPct + "|" + z.taps;
-            html = '<div class="zlabel"><div class="m">' + z.quality + " · " + z.volPct + "% · TAP " + z.taps + "</div></div>";
+            html = '<div class="zlabel"><span class="q">' + z.quality + '</span> <span class="m">· Vol ' + fmt(z.volume, 0) + " · " + z.volPct + "% · TAP " + z.taps + "</span></div>";
           } else sig = "E";
           setLabel(el, sig, html);
         });
@@ -858,10 +853,9 @@
           el.style.width = (paneW - left) + "px";
           el.style.height = Math.max(2, yB - yT) + "px";
           var bg = g.dir === 1 ? "rgba(22,163,74,0.10)" : "rgba(220,38,38,0.08)";
-          var bc = g.dir === 1 ? "rgba(22,163,74,0.45)" : "rgba(220,38,38,0.45)";
-          if (el._bg !== bg) { el._bg = bg; el.style.background = bg; el.style.borderColor = bc; }
+          if (el._bg !== bg) { el._bg = bg; el.style.background = bg; }
           if (yB - yT >= 14) {
-            setLabel(el, "F|" + g.dir, '<div class="zlabel" style="color:' + (g.dir === 1 ? "#15803d" : "#b91c1c") + '">' + (g.dir === 1 ? "FVG BULL" : "FVG BEAR") + "</div>");
+            setLabel(el, "F|" + g.dir, '<div class="zlabel">' + (g.dir === 1 ? "FVG BULL" : "FVG BEAR") + "</div>");
           } else setLabel(el, "E", "");
         });
       }
