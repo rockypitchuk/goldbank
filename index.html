@@ -120,6 +120,7 @@
         display:block;justify-self:center;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:center;
         font-family:"Oswald","Arial Narrow","Helvetica Neue Condensed",sans-serif;
         font-size:16px;font-weight:700;letter-spacing:.06em;color:#000;white-space:nowrap;line-height:1;
+        cursor:pointer;
       }
       .mtf-chip{
         display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:11.5px;font-weight:700;
@@ -275,7 +276,7 @@
         <button class="tf-menu-btn" id="tfMenuBtn" aria-label="All timeframes" aria-haspopup="true">⋯</button>
         <div class="tf-menu" id="tfMenu" role="menu"></div>
       </div>
-      <div class="fs-title" aria-hidden="true">GOLD BANK INDICATOR</div>
+      <div class="fs-title" id="fsTitle" title="Tap to exit full screen">GOLD BANK INDICATOR</div>
       <div class="mtf" id="mtf"></div>
     </div>
 
@@ -1228,6 +1229,13 @@
       document.body.classList.toggle("fs", !!document.fullscreenElement);
       resizeChart();
       fitTfBar();
+    });
+    // No exit button in fullscreen (user, 2026-12-01 — he asked for
+    // an easy way back, not another button): tapping the GOLD BANK
+    // INDICATOR title in the bar exits fullscreen. The browser's own
+    // Back gesture / Esc also exits, as standard.
+    $("fsTitle").addEventListener("click", function(){
+      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen();
     });
 
     /* ================= boot + timers ================= */
