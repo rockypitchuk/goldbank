@@ -87,7 +87,16 @@
       .tf-menu.open{display:block;}
       .tf-menu button{display:flex;width:100%;align-items:center;justify-content:space-between;border:0;background:transparent;border-radius:6px;padding:0 10px;font-weight:600;font-size:13px;color:var(--ink);}
       .tf-menu button.active{background:var(--chip);}
-      .mtf{display:flex;align-items:center;gap:6px;flex:none;overflow:hidden;}
+      .tf-left{display:flex;gap:6px;align-items:center;flex:none;}
+      .mtf{display:flex;align-items:center;gap:6px;margin-left:auto;flex:none;overflow:hidden;}
+      /* Fullscreen bar is a 3-column grid — 1fr / auto / 1fr — so the
+         title in the middle column sits at the exact centre of the
+         bar, whatever the left and right groups weigh. (Centring it
+         inside the leftover flex space put it off-centre whenever
+         the timeframe group was wider than the chip.) */
+      body.fs .tfbar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;}
+      body.fs .tf-left{justify-self:start;}
+      body.fs .mtf{margin-left:0;justify-self:end;}
       #tfBtns{flex:none;display:flex;gap:6px;align-items:center;overflow:hidden;}
       /* In fullscreen the timeframe group never flex-shrinks: with the
          fixed fitTfBar() tiers the row always fits, and if some
@@ -108,7 +117,7 @@
          to shrink if room ever runs out. */
       .fs-title{display:none;}
       body.fs .fs-title{
-        display:block;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:center;
+        display:block;justify-self:center;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:center;
         font-family:"Oswald","Arial Narrow","Helvetica Neue Condensed",sans-serif;
         font-size:16px;font-weight:700;letter-spacing:.06em;color:#000;white-space:nowrap;line-height:1;
       }
@@ -213,7 +222,7 @@
          between the timeframe group and the OVERALL chip. */
       @media (max-width:560px){
         body.fs .tfbar{gap:6px;padding:8px 10px;}
-        body.fs .fs-title{font-size:12.5px;letter-spacing:.05em;}
+        body.fs .fs-title{font-size:14px;letter-spacing:.05em;}
         body.fs .mtf{gap:6px;}
         body.fs .mtf-chip{padding:0 8px;font-size:11px;height:34px;min-height:34px;}
         body.fs .tf-btn{padding:0 7px;min-width:2rem;height:34px;min-height:34px;}
@@ -242,9 +251,11 @@
     </header>
 
     <div class="tfbar" id="tfbar">
-      <div id="tfBtns" style="display:flex;gap:6px;align-items:center;overflow:hidden;"></div>
-      <button class="tf-menu-btn" id="tfMenuBtn" aria-label="All timeframes" aria-haspopup="true">⋯</button>
-      <div class="tf-menu" id="tfMenu" role="menu"></div>
+      <div class="tf-left">
+        <div id="tfBtns" style="display:flex;gap:6px;align-items:center;overflow:hidden;"></div>
+        <button class="tf-menu-btn" id="tfMenuBtn" aria-label="All timeframes" aria-haspopup="true">⋯</button>
+        <div class="tf-menu" id="tfMenu" role="menu"></div>
+      </div>
       <div class="fs-title" aria-hidden="true">GOLD BANK INDICATOR</div>
       <div class="mtf" id="mtf"></div>
     </div>
@@ -1107,10 +1118,11 @@
       // for them — the "timeframes are gone" failure. The tiers are
       // sized so the whole row (buttons + ⋯ + title + OVERALL chip)
       // always fits with room to spare:
-      //   bar ≤ 760px  → THREE buttons: the phone rule — first
-      //                  three, with the active timeframe swapped
-      //                  into the last slot when it sits further
-      //                  along; the rest live in the ⋯ menu;
+      //   bar ≤ 760px  → ONE button: the phone rule (user, 2026-12-01)
+      //                  — only the active timeframe shows; every
+      //                  other timeframe lives in the ⋯ dropdown.
+      //                  Keeping the left group this small is also
+      //                  what lets the centred title breathe;
       //   761–1000px   → SIX buttons (landscape phones, small
       //                  windows), same active swap;
       //   wider        → all nine.
@@ -1121,7 +1133,7 @@
       for (var i = 0; i < btns.length; i++) btns[i].style.display = "";
       if (document.body.classList.contains("fs")) {
         var w = bar.clientWidth;
-        var n = w <= 760 ? 3 : w <= 1000 ? 6 : btns.length;
+        var n = w <= 760 ? 1 : w <= 1000 ? 6 : btns.length;
         if (n < btns.length) {
           var activeIdx = -1;
           for (var a = 0; a < btns.length; a++) {
