@@ -1120,9 +1120,23 @@
        replay that builds the zones (not a price-momentum shortcut);
        OVERALL follows the script's scanner rule: BUY / SELL only when
        at least 4 of the 5 timeframes agree. */
+    // DEV ONLY (2026-12-01): zone-break checks run on their OWN fast
+    // timer — every 15 seconds — NOT on the 2-minute trend-strip
+    // cycle. A 2-minute wait after a zone breaks can cost a trade.
+    // A break is still a confirmed close through the far edge, so
+    // on 1m the banner lands within ~15s of the confirming close.
+    function loadZoneAlerts(){
+      // 1m is not in the trend strip, but it is the alert set (DEV only).
+      fetchJson(WORKER + "/candles?timeframe=1m&limit=500", 15000)
+        .then(function(raw){
+          var cs = parseCandles(raw);
+          if (cs.length >= 30) diffZones({ label:"1M", worker:"1m" }, runIndicator(cs, true).zones, cs);
+        })
+        .catch(function(){});
+    }
     function loadMTF(){
       var dirs = [];
-      var pending = MTF_TFS.length + 1; // +1: the 1m zone check below (DEV)
+      var pending = MTF_TFS.length;
       MTF_TFS.forEach(function(m, idx){
         var isAlert = ZONE_ALERT_TFS.some(function(z){ return z.worker === m.worker; });
         fetchJson(WORKER + "/candles?timeframe=" + m.worker + "&limit=" + (isAlert ? 500 : 200), 15000)
@@ -1139,16 +1153,6 @@
             if (--pending === 0) renderMTF(dirs);
           });
       });
-      // 1m is not in the trend strip, but it is the alert set (DEV only).
-      fetchJson(WORKER + "/candles?timeframe=1m&limit=500", 15000)
-        .then(function(raw){
-          var cs = parseCandles(raw);
-          if (cs.length >= 30) diffZones({ label:"1M", worker:"1m" }, runIndicator(cs, true).zones, cs);
-        })
-        .catch(function(){})
-        .then(function(){
-          if (--pending === 0) renderMTF(dirs);
-        });
     }
     function renderMTF(dirs){
       var html = "", ups = 0, dns = 0;
@@ -1456,9 +1460,11 @@
     loadDay();
     pollQuote();
     loadMTF();
+    loadZoneAlerts(); // DEV: zone-break check on its own 15s timer
     setInterval(pollQuote, 3000);
     setInterval(function(){ loadCandles(state.tf); }, 60000);
     setInterval(function(){ loadDay(); loadMTF(); }, 120000);
+    setInterval(loadZoneAlerts, 15000); // DEV: 15s, not the 2-min MTF cycle
     setInterval(tickCountdown, 500);
     </script>
   </body>
