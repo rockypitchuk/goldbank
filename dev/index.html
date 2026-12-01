@@ -1,0 +1,1465 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light only" />
+    <link rel="icon" href="data:," />
+    <title>Live Gold Chart — XAUUSD</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&display=swap" rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+    <style>
+      :root{
+        /* light only: the page is designed light. On the user's
+           tablet the browser's dark theme was auto-inverting the
+           DOM (header went black, the near-black label text was
+           flipped to a washed-out light colour and became
+           unreadable on the pale zones) while the chart canvas —
+           not CSS — stayed light. This opts the page out of
+           forced darkening entirely. */
+        color-scheme:light only;
+        --ink:#14202e;
+        --ink-soft:#5b6b7c;
+        --line:#dde4ec;
+        --panel:#ffffff;
+        --page:#f2f5f8;
+        --blue:#2563eb;
+        --red:#dc2626;
+        --green:#15803d;
+        --amber:#b45309;
+        --chip:#eef2f7;
+        --label-font:600 11px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+      }
+      *{box-sizing:border-box;}
+      html,body{height:100%;}
+      body{
+        margin:0;background:var(--page);color:var(--ink);
+        font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+        display:flex;flex-direction:column;height:100dvh;overflow:hidden;
+      }
+      button{font:inherit;cursor:pointer;}
+      button,[role="button"]{min-height:2.25rem;}
+
+      /* ---------- header / price card ---------- */
+      header{background:var(--panel);border-bottom:1px solid var(--line);padding:10px 14px 12px;}
+      .head-row{display:flex;align-items:center;gap:10px;}
+      .sym{font-size:15px;font-weight:700;letter-spacing:.01em;}
+      .sym span{color:var(--ink-soft);font-weight:600;}
+      .status{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--ink-soft);}
+      .dot{width:8px;height:8px;border-radius:50%;background:#c3ccd6;flex:none;}
+      .dot.live{background:#16a34a;}
+      .dot.paused{background:var(--amber);}
+      .dot.off{background:var(--red);}
+      .spacer{flex:1;}
+      .icon-btn{
+        border:1px solid var(--line);background:var(--panel);border-radius:8px;
+        height:2.25rem;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+        color:var(--ink);font-size:13px;font-weight:700;line-height:1;white-space:nowrap;
+      }
+      .icon-btn svg{flex:none;}
+      .card{margin-top:8px;}
+      .price-line{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;}
+      .price{font-size:34px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;}
+      .chg{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;padding:3px 9px;border-radius:999px;background:var(--chip);}
+      .chg.up{color:var(--green);}
+      .chg.down{color:var(--red);}
+      .chg small{font-weight:600;color:var(--ink-soft);margin-left:5px;}
+      .range{margin-top:10px;max-width:560px;}
+      .range-track{position:relative;height:6px;border-radius:3px;background:linear-gradient(90deg,#93c5fd,#2563eb);}
+      .range-dot{
+        position:absolute;top:50%;width:14px;height:14px;border-radius:50%;
+        background:#fff;border:3px solid var(--ink);transform:translate(-50%,-50%);
+        box-shadow:0 1px 3px rgba(20,32,46,.35);
+      }
+      .range-labels{display:flex;justify-content:space-between;margin-top:5px;font-size:12px;color:var(--ink-soft);font-variant-numeric:tabular-nums;}
+      .range-labels b{color:var(--ink);font-weight:600;}
+
+      /* ---------- timeframe bar + MTF strip ---------- */
+      .tfbar{
+        background:var(--panel);border-bottom:1px solid var(--line);
+        display:flex;align-items:center;gap:8px;padding:8px 12px;position:relative;flex-wrap:nowrap;
+      }
+      .tf-btn{
+        border:1px solid transparent;background:transparent;color:var(--ink-soft);
+        font-weight:700;font-size:13.5px;border-radius:9px;padding:0 12px;min-width:2.6rem;
+        height:38px;min-height:38px;display:inline-flex;align-items:center;justify-content:center;line-height:1;
+      }
+      .tf-btn.active{background:var(--ink);color:#fff;}
+      .tf-menu-btn{border:1px solid var(--line);background:var(--panel);border-radius:9px;width:38px;height:38px;min-height:38px;font-weight:700;font-size:16px;color:var(--ink-soft);flex:none;display:inline-flex;align-items:center;justify-content:center;line-height:1;}
+      /* Collapse option for the whole top panel (user, 2026-12-01:
+         on the tablet the price header + timeframe bar + toggles
+         take a lot of vertical space). The button lives at the
+         right end of the timeframe bar, which stays on screen, so
+         the panel can always be brought back with the same tap.
+         Hidden in fullscreen, where the header is already gone. */
+      .collapse-btn{border:1px solid var(--line);background:var(--panel);border-radius:9px;width:38px;height:38px;min-height:38px;font-weight:700;font-size:17px;color:var(--ink-soft);flex:none;display:inline-flex;align-items:center;justify-content:center;line-height:1;cursor:pointer;}
+      body.fs .collapse-btn{display:none;}
+      body.collapsed header{display:none;}
+      body.collapsed .toggles{display:none;}
+      .tf-menu{
+        position:absolute;top:calc(100% + 4px);left:10px;z-index:40;background:#fff;border:1px solid var(--line);
+        border-radius:10px;box-shadow:0 10px 28px rgba(20,32,46,.18);padding:6px;display:none;min-width:150px;
+      }
+      .tf-menu.open{display:block;}
+      .tf-menu button{display:flex;width:100%;align-items:center;justify-content:space-between;border:0;background:transparent;border-radius:6px;padding:0 10px;font-weight:600;font-size:13px;color:var(--ink);}
+      .tf-menu button.active{background:var(--chip);}
+      .tf-left{display:flex;gap:6px;align-items:center;flex:none;}
+      .mtf{display:flex;align-items:center;gap:6px;margin-left:auto;flex:none;overflow:hidden;}
+      /* Fullscreen bar is a 3-column grid — 1fr / auto / 1fr — so the
+         title in the middle column sits at the exact centre of the
+         bar, whatever the left and right groups weigh. (Centring it
+         inside the leftover flex space put it off-centre whenever
+         the timeframe group was wider than the chip.) */
+      body.fs .tfbar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;}
+      body.fs .tf-left{justify-self:start;}
+      body.fs .mtf{margin-left:0;justify-self:end;}
+      #tfBtns{flex:none;display:flex;gap:6px;align-items:center;overflow:hidden;}
+      /* In fullscreen the timeframe group never flex-shrinks: with the
+         fixed fitTfBar() tiers the row always fits, and if some
+         unforeseen width shortage ever appeared, the title (the one
+         decorative element) yields first — a timeframe button can
+         never be squeezed or clipped out of the bar again. */
+      body.fs #tfBtns{flex:none;}
+      /* Fullscreen only: indicator name in the timeframe bar, in normal
+         flow between the timeframe buttons (left) and the trend strip
+         (right) — never absolutely positioned, so it can never overlap
+         the chips. It is set in Oswald, a condensed face, so it stays
+         narrow enough to fit on a phone in fullscreen; it is never
+         hidden. The title takes the free space between the timeframe
+         group (left) and the trend strip (right) with its text
+         centred, so the row reads as three tidy groups. fitTfBar() picks how many timeframe buttons show
+         from the bar width alone (fixed tiers), never from the
+         title's measured width; the title is the one element allowed
+         to shrink if room ever runs out. */
+      .fs-title{display:none;}
+      body.fs .fs-title{
+        display:block;justify-self:center;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:center;
+        font-family:"Oswald","Arial Narrow","Helvetica Neue Condensed",sans-serif;
+        font-size:16px;font-weight:700;letter-spacing:.06em;color:#000;white-space:nowrap;line-height:1;
+        cursor:pointer;
+      }
+      .mtf-chip{
+        display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:11.5px;font-weight:700;
+        background:var(--chip);border-radius:999px;padding:0 10px;height:38px;min-height:38px;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1;
+      }
+      .mtf-chip .arr{font-size:10px;}
+      .mtf-chip.up{color:var(--green);}
+      .mtf-chip.down{color:var(--red);}
+      .mtf-chip.flat{color:var(--ink-soft);}
+      .mtf-chip.overall{background:var(--ink);color:#fff;}
+      .mtf-chip.overall.up{background:var(--green);}
+      .mtf-chip.overall.down{background:var(--red);}
+      .mtf-chip.overall.flat{background:var(--chip);color:var(--ink-soft);}
+      /* Narrow screens: the full "OVERALL BUY/SELL" chip was clipped,
+         leaving "OVERALL" with the value cut off. Drop the word and
+         show just BUY / SELL (colour unchanged) so the signal fits.
+         In fullscreen the per-timeframe chips are hidden and only
+         the OVERALL chip remains (see the body.fs rules below); the
+         normal view keeps the full strip. */
+      @media (max-width:760px){ .mtf-chip.overall .ow{display:none;} }
+
+      /* ---------- zone alerts (user, 2026-12-01) ----------
+         Two things only: FRESH zones forming (listed, never an
+         alert) and BROKEN zones (a confirmed close through the
+         zone's far edge — the Pine's own "Absolute" mitigation).
+         DEV ONLY: watched on 1m whatever timeframe the chart
+         shows. Hidden in fullscreen (chart only). */
+      .dev-pill{background:#dc2626;color:#fff;font-size:10px;font-weight:800;letter-spacing:.08em;border-radius:999px;padding:3px 8px;flex:none;}
+      .zone-alerts{background:var(--panel);border-bottom:1px solid var(--line);}
+      .za-head{display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer;}
+      .za-title{font-size:12.5px;font-weight:800;letter-spacing:.05em;}
+      .za-count{font-size:12px;font-weight:700;color:var(--ink-soft);}
+      .za-count b.broken{color:var(--red);}
+      .za-count b.fresh{color:var(--green);}
+      .za-head .spacer{flex:1;}
+      .za-toggle{font-size:16px;font-weight:700;color:var(--ink-soft);}
+      .za-banner{display:none;align-items:flex-start;gap:8px;margin:0 12px 10px;padding:9px 10px;background:#fef2f2;border:1px solid #fecaca;border-radius:9px;font-size:13px;font-weight:600;color:#7f1d1d;}
+      .za-warn{font-size:15px;flex:none;}
+      .za-x{margin-left:auto;border:0;background:transparent;font-size:14px;font-weight:700;color:#7f1d1d;padding:0 2px;min-height:0;flex:none;}
+      .za-body{padding:0 12px 10px;}
+      .za-group-title{font-size:11px;font-weight:800;letter-spacing:.05em;color:var(--ink-soft);margin:2px 0 4px;}
+      .za-group-title.broken{color:var(--red);}
+      .za-row{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:12.5px;font-weight:600;border-top:1px solid var(--line);}
+      .za-tf{background:var(--chip);border-radius:6px;padding:2px 7px;font-weight:800;font-size:11.5px;flex:none;}
+      .za-side.demand{color:var(--green);}
+      .za-side.supply{color:var(--red);}
+      .za-range{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap;}
+      .za-q{color:var(--ink-soft);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+      .za-time{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:700;color:var(--ink-soft);white-space:nowrap;flex:none;}
+      .za-row.broken .za-time{color:var(--red);}
+      .za-empty{font-size:12.5px;color:var(--ink-soft);font-weight:600;padding:2px 0 4px;}
+      body.fs .zone-alerts{display:none;}
+      @media (max-width:760px){ .za-q{display:none;} }
+
+      /* ---------- indicator toggles ---------- */
+      .toggles{background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:6px 10px;flex-wrap:wrap;}
+      .toggles .lbl{font-size:12px;font-weight:700;color:var(--ink-soft);margin-right:2px;}
+      .tog{
+        border:1px solid var(--line);background:var(--panel);border-radius:999px;
+        padding:0 13px;font-size:12.5px;font-weight:700;color:var(--ink-soft);
+        display:inline-flex;align-items:center;gap:7px;
+      }
+      .tog::before{content:"";width:8px;height:8px;border-radius:50%;background:#c3ccd6;}
+      .tog[aria-pressed="true"]{color:var(--ink);border-color:var(--ink);}
+      .tog[aria-pressed="true"]::before{background:#16a34a;}
+      .toggles .spacer{flex:1;}
+
+      /* ---------- chart ---------- */
+      #chart-wrap{position:relative;flex:1;min-height:0;background:#fff;}
+      #chart{position:absolute;inset:0;}
+      #overlay{position:absolute;left:0;top:0;bottom:0;overflow:hidden;pointer-events:none;z-index:5;}
+      .zone{position:absolute;border:none;}
+      /* Inner buy/sell activity bar (Pine blVP / brVP): green segment in
+         the zone's top half, red segment in its bottom half, anchored at
+         the zone's left edge; lengths grow with the script's activity
+         cycle, one bar-width per step. */
+      .act-buy{position:absolute;background:rgba(22,163,74,0.5);}
+      .act-sell{position:absolute;background:rgba(220,38,38,0.5);}
+      .midline{position:absolute;height:0;border-top:1px dashed;}
+      .zone .zlabel{
+        position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+        font:var(--label-font);text-align:center;white-space:nowrap;color:#000;
+        text-shadow:0 0 4px rgba(255,255,255,.9),0 0 2px rgba(255,255,255,.9);
+      }
+      .zone .zlabel .q{font-size:12px;letter-spacing:.04em;display:inline;color:#000;}
+      .zone .zlabel .m{font-weight:600;color:#000;display:inline;}
+      .hline{position:absolute;height:0;border-top:2px dashed;}
+      .tag{
+        position:absolute;transform:translate(-50%,-50%);font:var(--label-font);
+        white-space:nowrap;background:transparent;letter-spacing:.03em;
+        text-shadow:0 0 4px rgba(255,255,255,.95),0 0 2px rgba(255,255,255,.95);
+      }
+      #ohlc{
+        position:absolute;left:10px;top:8px;z-index:6;pointer-events:none;
+        font-size:12px;font-weight:600;color:var(--ink-soft);font-variant-numeric:tabular-nums;
+        background:rgba(255,255,255,.75);padding:2px 6px;border-radius:5px;display:none;
+      }
+      #countdown{
+        position:absolute;top:6px;right:4px;z-index:7;pointer-events:none;
+        min-width:60px;text-align:center;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;
+        background:var(--ink);color:#fff;border-radius:5px;padding:4px 6px;display:none;
+      }
+      #paused{
+        position:absolute;top:6px;right:4px;z-index:7;pointer-events:none;
+        font-size:11.5px;font-weight:800;letter-spacing:.06em;
+        background:var(--amber);color:#fff;border-radius:5px;padding:5px 8px;display:none;
+      }
+      #empty{
+        position:absolute;inset:0;z-index:8;display:none;align-items:center;justify-content:center;
+        background:#fff;color:var(--ink-soft);font-size:14px;font-weight:600;text-align:center;padding:20px;
+      }
+      footer{
+        background:var(--panel);border-top:1px solid var(--line);padding:6px 14px;
+        font-size:11.5px;color:var(--ink-soft);display:flex;gap:8px;align-items:center;flex-wrap:wrap;
+      }
+      /* ---------- fullscreen: chart + timeframe bar only; header,
+         toggles and footer disappear, and in the trend strip only
+         the per-timeframe chips are hidden — the single OVERALL
+         BUY/SELL chip stays on the right of the bar, beside the
+         timeframe buttons and the GOLD BANK INDICATOR title.
+         Exiting fullscreen removes .fs and restores the normal
+         layout, full trend strip included. */
+      body.fs header, body.fs .toggles, body.fs footer{display:none;}
+      body.fs .mtf-chip:not(.overall){display:none;}
+      body.fs{background:#fff;}
+      @media (max-width:560px){
+        .price{font-size:28px;}
+        .mtf-chip{padding:0 8px;font-size:11px;}
+        .tf-btn{padding:0 9px;min-width:2.3rem;font-size:13px;}
+      }
+      /* Phone in fullscreen: one clean row — every control the same
+         34px height, even 6px gaps, title centred in the space left
+         between the timeframe group and the OVERALL chip. */
+      @media (max-width:560px){
+        body.fs .tfbar{gap:6px;padding:8px 10px;}
+        body.fs .fs-title{font-size:14px;letter-spacing:.05em;}
+        body.fs .mtf{gap:6px;}
+        body.fs .mtf-chip{padding:0 8px;font-size:11px;height:34px;min-height:34px;}
+        body.fs .tf-btn{padding:0 7px;min-width:2rem;height:34px;min-height:34px;}
+        body.fs .tf-menu-btn{width:34px;height:34px;min-height:34px;}
+      }
+      /* Normal view on a phone: decluttered (user, 2026-12-01 — the
+         top was "too busy"). The symbol subtitle no longer wraps
+         onto a second line, the trend strip shows only the OVERALL
+         chip (the per-timeframe chips were crowding the bar and
+         clipping off the right edge), and the indicator toggles
+         shrink to one small row. There is no footer any more. */
+      @media (max-width:760px){
+        header{padding:8px 12px 10px;}
+        .sym{font-size:14px;white-space:nowrap;}
+        .sym span{display:none;}
+        .icon-btn{height:32px;min-height:32px;padding:0 10px;font-size:12.5px;}
+        .card{margin-top:6px;}
+        .range{margin-top:8px;}
+        .mtf-chip:not(.overall){display:none;}
+        .toggles{flex-wrap:nowrap;gap:6px;padding:6px 10px;overflow:hidden;}
+        .toggles .lbl{display:none;}
+        .tog{font-size:11.5px;padding:0 10px;height:30px;min-height:30px;gap:6px;white-space:nowrap;}
+        .tog::before{width:7px;height:7px;}
+      }
+    </style>
+  </head>
+  <body>
+    <header id="topbar">
+      <div class="head-row">
+        <div class="sym">XAUUSD <span>· Gold vs US Dollar</span></div>
+        <span class="dev-pill" title="Development build — test features here, live page is untouched">DEV</span>
+        <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">Connecting…</span></div>
+        <div class="spacer"></div>
+        <button class="icon-btn" id="fsBtn" aria-label="Full screen" title="Full screen — chart and timeframes only"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>Full screen</button>
+      </div>
+      <div class="card" id="priceCard">
+        <div class="price-line">
+          <div class="price" id="price">—</div>
+          <div class="chg" id="chg">—</div>
+        </div>
+        <div class="range" id="rangeBox" style="display:none">
+          <div class="range-track"><div class="range-dot" id="rangeDot" style="left:50%"></div></div>
+          <div class="range-labels"><span>Low <b id="dayLow">—</b></span><span>Day range</span><span>High <b id="dayHigh">—</b></span></div>
+        </div>
+      </div>
+    </header>
+
+    <div class="tfbar" id="tfbar">
+      <div class="tf-left">
+        <div id="tfBtns" style="display:flex;gap:6px;align-items:center;overflow:hidden;"></div>
+        <button class="tf-menu-btn" id="tfMenuBtn" aria-label="All timeframes" aria-haspopup="true">⋯</button>
+        <div class="tf-menu" id="tfMenu" role="menu"></div>
+      </div>
+      <div class="fs-title" id="fsTitle" title="Tap to exit full screen">GOLD BANK INDICATOR</div>
+      <div class="mtf" id="mtf"></div>
+      <button class="collapse-btn" id="collapseBtn" aria-pressed="false" title="Collapse the top panel (price + indicators) for a bigger chart">⌄</button>
+    </div>
+
+    <div class="zone-alerts" id="zoneAlerts">
+      <div class="za-head" id="zaHead" role="button" title="Zone alerts — broken and fresh zones on 1m (DEV test build)">
+        <span class="za-title">ZONE ALERTS</span>
+        <span class="za-count" id="zaCount">Watching 1m (DEV)</span>
+        <span class="spacer"></span>
+        <span class="za-toggle" id="zaToggle">⌃</span>
+      </div>
+      <div class="za-banner" id="zaBanner"></div>
+      <div class="za-body" id="zaBody">
+        <div class="za-group" id="zaBroken"></div>
+        <div class="za-group" id="zaFresh"></div>
+      </div>
+    </div>
+
+    <div class="toggles">
+      <span class="lbl">Indicator</span>
+      <button class="tog" id="togZones" aria-pressed="true">Supply / Demand zones</button>
+      <button class="tog" id="togStruct" aria-pressed="false">BOS / CHoCH</button>
+      <button class="tog" id="togFvg" aria-pressed="false">FVG</button>
+    </div>
+
+    <div id="chart-wrap">
+      <div id="chart"></div>
+      <div id="overlay"></div>
+      <div id="ohlc"></div>
+      <div id="countdown"></div>
+      <div id="paused">MARKET PAUSED</div>
+      <div id="empty">Loading candles…</div>
+    </div>
+
+    <script>
+    "use strict";
+    var WORKER = "https://goldfeed.athena-analytics.workers.dev";
+
+    var TFS = [
+      { id:"1m",  label:"1m",  worker:"1m",  secs:60 },
+      { id:"5m",  label:"5m",  worker:"5m",  secs:300 },
+      { id:"15m", label:"15m", worker:"15m", secs:900 },
+      { id:"30m", label:"30m", worker:"30m", secs:1800 },
+      { id:"1h",  label:"1h",  worker:"1h",  secs:3600 },
+      { id:"4h",  label:"4h",  worker:"4h",  secs:14400 },
+      { id:"1d",  label:"1d",  worker:"1d",  secs:86400 },
+      { id:"1w",  label:"1w",  worker:"1w",  secs:604800, limit:200 },
+      { id:"1M",  label:"1M",  worker:"1mn", secs:2592000, limit:100, timeout:45000 }
+    ];
+    var MTF_TFS = [
+      { label:"5M", worker:"5m" }, { label:"15M", worker:"15m" },
+      { label:"1H", worker:"1h" }, { label:"4H", worker:"4h" }, { label:"1D", worker:"1d" }
+    ];
+
+    var state = {
+      tf: TFS[4],               // 1h default
+      candles: [],              // {time(sec), open, high, low, close, volume}
+      zones: [],                // supply/demand order blocks
+      fvgs: [],
+      events: [],               // BOS / CHoCH
+      showZones: true, showStruct: false, showFvg: false,
+      quote: null,              // {bid, ask, mid, timeMs}
+      lastQuoteTimeStr: null,
+      lastAdvanceAt: 0,
+      paused: false,
+      day: null                 // {open(prevClose), low, high}
+    };
+
+    function $(id){ return document.getElementById(id); }
+    function fmt(n, d){ return n == null || isNaN(n) ? "—" : Number(n).toLocaleString("en-US",{minimumFractionDigits:d==null?2:d, maximumFractionDigits:d==null?2:d}); }
+    function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+
+    /* ================= chart setup ================= */
+    var chart = null, series = null, lastPriceLine = null;
+    function initChart(){
+      if (!window.LightweightCharts) {
+        $("empty").textContent = "Chart library could not be loaded — check your connection and reload.";
+        $("empty").style.display = "flex";
+        return;
+      }
+      chart = LightweightCharts.createChart($("chart"), {
+        layout: { background:{ type:"solid", color:"#ffffff" }, textColor:"#5b6b7c", fontSize:12 },
+        grid: { vertLines:{ visible:false }, horzLines:{ visible:false } },
+        rightPriceScale: { borderVisible:false },
+        timeScale: { borderVisible:false, timeVisible:true, secondsVisible:false },
+        crosshair: { mode: LightweightCharts.CrosshairMode.Normal }
+      });
+      series = chart.addCandlestickSeries({
+        upColor:"#2563eb", downColor:"#dc2626",
+        borderVisible:false,
+        wickUpColor:"#2563eb", wickDownColor:"#dc2626"
+      });
+      chart.timeScale().subscribeVisibleLogicalRangeChange(function(){ requestRender(); });
+      chart.subscribeCrosshairMove(function(param){
+        var box = $("ohlc");
+        if (!param || !param.time || !param.seriesData) { box.style.display = "none"; return; }
+        var d = param.seriesData.get(series);
+        if (!d) { box.style.display = "none"; return; }
+        box.textContent = "O " + fmt(d.open) + "  H " + fmt(d.high) + "  L " + fmt(d.low) + "  C " + fmt(d.close);
+        box.style.display = "block";
+      });
+    }
+
+    function resizeChart(){
+      if (!chart) return;
+      var w = $("chart-wrap");
+      chart.resize(w.clientWidth, w.clientHeight);
+      // Size the overlay to the chart pane itself (authoritative pane width
+      // from the time scale; pane height from the pane canvas) so overlay
+      // coordinates line up with candle coordinates exactly.
+      var pw = 0;
+      try { pw = chart.timeScale().width(); } catch(e){}
+      if (!pw) {
+        var ps = 64;
+        try { ps = chart.priceScale("right").width(); } catch(e){}
+        pw = Math.max(0, w.clientWidth - ps);
+      }
+      $("overlay").style.width = pw + "px";
+      var cvs = $("chart").querySelector("canvas");
+      if (cvs) {
+        var ph = cvs.getBoundingClientRect().height;
+        if (ph > 0) $("overlay").style.height = ph + "px";
+      }
+      requestRender();
+    }
+    new ResizeObserver(resizeChart).observe($("chart-wrap"));
+
+    /* ================= data fetching ================= */
+    function parseCandles(raw){
+      if (!Array.isArray(raw)) return [];
+      var out = [], seen = {};
+      for (var i = 0; i < raw.length; i++){
+        var c = raw[i];
+        var t = Math.floor(new Date(c.time).getTime() / 1000);
+        if (!t || seen[t]) continue;
+        seen[t] = 1;
+        out.push({ time:t, open:+c.open, high:+c.high, low:+c.low, close:+c.close,
+                   volume: +(c.tickVolume != null ? c.tickVolume : (c.volume || 0)) });
+      }
+      out.sort(function(a,b){ return a.time - b.time; });
+      return out;
+    }
+
+    /* Fetch JSON with a hard timeout and 429 awareness. The week/month
+       timeframes are slow upstream and Tickwire rate-limits bursts
+       (HTTP 429): an unbounded fetch left "Loading candles…" spinning
+       forever and held the upstream in-flight slots so every later
+       timeframe switch failed too. Every load now resolves or fails
+       within the timeout, failures surface as a message, and retries
+       back off (honouring Retry-After) instead of hammering. */
+    var candleSeq = 0, candleRetryTimer = null, candleRetryDelay = 5000;
+    var loadedTfId = null;   // timeframe the on-screen candles belong to
+    function fetchJson(url, timeoutMs){
+      var ctrl = ("AbortController" in window) ? new AbortController() : null;
+      var to = setTimeout(function(){ if (ctrl) ctrl.abort(); }, timeoutMs || 15000);
+      function done(){ clearTimeout(to); }
+      return fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
+        .then(function(r){
+          if (r.status === 429) {
+            var ra = parseInt(r.headers.get("Retry-After") || "", 10);
+            var e429 = new Error("rate limited");
+            e429.rateLimited = true;
+            e429.retryAfterMs = isFinite(ra) ? ra * 1000 : 0;
+            throw e429;
+          }
+          if (!r.ok) throw new Error("http " + r.status);
+          return r.json();
+        })
+        .then(function(j){ done(); return j; }, function(e){ done(); throw e; });
+    }
+    function scheduleCandleRetry(tf, err){
+      if (candleRetryTimer) clearTimeout(candleRetryTimer);
+      var delay = err && err.rateLimited
+        ? Math.min(60000, Math.max(8000, err.retryAfterMs || 15000))
+        : candleRetryDelay;
+      candleRetryDelay = Math.min(30000, candleRetryDelay * 2);
+      candleRetryTimer = setTimeout(function(){
+        candleRetryTimer = null;
+        if (state.tf.id === tf.id) loadCandles(tf);
+      }, delay);
+    }
+
+    function loadCandles(tf){
+      var seq = ++candleSeq;
+      return fetchJson(WORKER + "/candles?timeframe=" + encodeURIComponent(tf.worker) + "&limit=" + (tf.limit || 500), tf.timeout || 20000)
+        .then(function(raw){
+          var cs = parseCandles(raw);
+          if (seq !== candleSeq || tf.id !== state.tf.id) return;  // user switched meanwhile
+          candleRetryDelay = 5000;
+          // Preserve the reader's view across this periodic reload:
+          // setData() on its own shifts the candles under the reader
+          // every minute, which reads as the candles "moving".
+          var prevRange = null, liveEdge = false;
+          var prevLast = state.candles.length ? state.candles[state.candles.length - 1].time : 0;
+          if (chart && state.candles.length) {
+            try { prevRange = chart.timeScale().getVisibleRange(); } catch(e){}
+            if (prevRange && prevRange.to >= prevLast) liveEdge = true;
+          }
+          state.candles = cs;
+          if (series) series.setData(cs.map(function(c){ return { time:c.time, open:c.open, high:c.high, low:c.low, close:c.close }; }));
+          // A timeframe SWITCH resets the zoom (user, 2026-12-01:
+          // the old code restored the previous TIME span on the new
+          // timeframe, so a zoomed-in 1m view turned into a couple of
+          // giant candles on 1h, worse with every step up). A switch
+          // — and the first load — lands on a standard view: the
+          // last 120 bars plus a small right-hand gap. Only the
+          // periodic reload of the SAME timeframe preserves the
+          // reader's view, below.
+          var isSwitch = loadedTfId !== tf.id;
+          loadedTfId = tf.id;
+          if (chart && isSwitch && cs.length) {
+            try {
+              chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, cs.length - 120), to: cs.length + 4 });
+            } catch(e){}
+          } else if (chart && prevRange && cs.length) {
+            try {
+              if (liveEdge) {
+                // Was watching the latest candle: keep the same span,
+                // shifted so the newest candle stays in view.
+                var span = prevRange.to - prevRange.from;
+                var newTo = cs[cs.length - 1].time + Math.max(0, prevRange.to - prevLast);
+                chart.timeScale().setVisibleRange({ from: newTo - span, to: newTo });
+              } else {
+                chart.timeScale().setVisibleRange(prevRange);
+              }
+            } catch(e){}
+          }
+          computeIndicators();
+          requestRender();
+          if (cs.length) { $("empty").style.display = "none"; }
+          else { $("empty").textContent = "No candles returned for this timeframe."; $("empty").style.display = "flex"; }
+        })
+        .catch(function(err){
+          if (seq !== candleSeq || tf.id !== state.tf.id) return;
+          // Always surface the failure for the CURRENT timeframe (the old
+          // code only did so when no candles were loaded at all, which is
+          // why a failed switch left "Loading candles…" up forever) and
+          // retry with backoff; switching timeframe stays live throughout.
+          $("empty").textContent = err && err.rateLimited
+            ? "Feed busy — retrying…"
+            : "Could not load candles from the feed. Retrying automatically…";
+          $("empty").style.display = "flex";
+          scheduleCandleRetry(tf, err);
+        });
+    }
+
+    var quoteBackoffUntil = 0;
+    function pollQuote(){
+      if (Date.now() < quoteBackoffUntil) return;   // rate-limited: rest, don't hammer
+      fetchJson(WORKER + "/quote", 10000)
+        .then(function(q){
+          var bid = +q.bid, ask = +q.ask;
+          if (isNaN(bid) || isNaN(ask)) throw new Error("bad quote");
+          var mid = (bid + ask) / 2;
+          var tstr = q.time || q.brokerTime || "";
+          if (tstr !== state.lastQuoteTimeStr) {
+            state.lastQuoteTimeStr = tstr;
+            state.lastAdvanceAt = Date.now();
+          }
+          var qMs = q.time ? new Date(q.time).getTime() : Date.now();
+          state.paused = (Date.now() - state.lastAdvanceAt > 12000) && (Date.now() - qMs > 15000);
+          state.quote = { bid:bid, ask:ask, mid:mid, timeMs:qMs };
+          setStatus(state.paused ? "paused" : "live", state.paused ? "Market paused" : "Live");
+          updatePriceCard();
+          updateLastCandle(mid);
+        })
+        .catch(function(err){
+          quoteBackoffUntil = Date.now() + (err && err.rateLimited
+            ? Math.min(60000, Math.max(15000, err.retryAfterMs || 0))
+            : 8000);
+          setStatus("off", "Feed unreachable — retrying");
+        });
+    }
+
+    function loadDay(){
+      fetchJson(WORKER + "/candles?timeframe=1d&limit=5", 15000)
+        .then(function(raw){
+          var cs = parseCandles(raw);
+          if (cs.length) {
+            var last = cs[cs.length - 1];
+            var prevClose = cs.length > 1 ? cs[cs.length - 2].close : last.open;
+            state.day = { prevClose: prevClose, low: last.low, high: last.high };
+            updatePriceCard();
+          }
+        }).catch(function(){});
+    }
+
+    function setStatus(kind, text){
+      var d = $("statusDot");
+      d.className = "dot" + (kind === "live" ? " live" : kind === "paused" ? " paused" : kind === "off" ? " off" : "");
+      $("statusText").textContent = text;
+    }
+
+    function updatePriceCard(){
+      if (!state.quote) return;
+      var mid = state.quote.mid;
+      $("price").textContent = fmt(mid);
+      var chg = $("chg");
+      if (state.day && state.day.prevClose) {
+        var diff = mid - state.day.prevClose;
+        var pct = diff / state.day.prevClose * 100;
+        chg.className = "chg " + (diff >= 0 ? "up" : "down");
+        chg.innerHTML = (diff >= 0 ? "▲ " : "▼ ") + fmt(Math.abs(diff)) + "<small>" + (diff >= 0 ? "+" : "−") + Math.abs(pct).toFixed(2) + "% · 24h</small>";
+        $("dayLow").textContent = fmt(state.day.low);
+        $("dayHigh").textContent = fmt(state.day.high);
+        $("rangeBox").style.display = "block";
+        var span = state.day.high - state.day.low;
+        var pos = span > 0 ? Math.min(100, Math.max(0, (mid - state.day.low) / span * 100)) : 50;
+        $("rangeDot").style.left = pos + "%";
+      } else {
+        chg.className = "chg"; chg.textContent = "24h change —";
+      }
+      if (!series) return;
+      if (lastPriceLine) {
+        lastPriceLine.applyOptions({ price: mid });
+      } else {
+        lastPriceLine = series.createPriceLine({ price: mid, color: "#2563eb", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: "" });
+      }
+    }
+
+    function updateLastCandle(mid){
+      var cs = state.candles;
+      if (!cs.length) return;
+      var last = cs[cs.length - 1];
+      if (state.tf.id !== "1M") {
+        // Roll to a fresh bar on BROKER time (the quote timestamp, parsed
+        // the same way as the candle times) once the current bar ends.
+        // The old code froze the candle until the next 60s reload, then
+        // it jumped; the local-clock math also mismatched broker bars.
+        var nowSec = state.quote ? Math.floor(state.quote.timeMs / 1000) : Math.floor(Date.now() / 1000);
+        if (nowSec >= last.time + state.tf.secs && nowSec < last.time + 2 * state.tf.secs) {
+          var nb = { time: last.time + state.tf.secs, open: last.close,
+                     high: Math.max(last.close, mid), low: Math.min(last.close, mid),
+                     close: mid, volume: 0 };
+          cs.push(nb);
+          last = nb;
+        }
+      }
+      last.close = mid;
+      if (mid > last.high) last.high = mid;
+      if (mid < last.low) last.low = mid;
+      if (series) { try { series.update({ time:last.time, open:last.open, high:last.high, low:last.low, close:last.close }); } catch(e){} }
+    }
+
+    /* ================= GOLD BANK indicator — faithful JS port =================
+       Port of the user's Pine Script v6 (GOLD BANK INDICATOR) at its
+       default settings, mirroring the verified indicator engine from the
+       broker-feed build line for line:
+         market structure — internal lookback 5, swing lookback 50,
+         pivots confirmed `len` bars late, earliest bar wins ties, at
+         most one pivot registered per bar (internal-high, internal-low,
+         swing-low, swing-high), close-based ta.crossover/crossunder
+         against the level as of the previous bar, BOS / CHoCH / CHoCH+;
+         volumetric order blocks — formed on internal breaks from the
+         leg between the last internal pivot and the break bar, zone =
+         segment extreme to the formation candle's hl2 with the
+         "Precise" adjustment, mitigation "Absolute" (a close through
+         the far edge removes the zone), overlap hiding "Previous",
+         last 5 per side, volume % = the zone's floored share of the
+         total volume of the zones shown on its side, TAP = wick/body
+         touches after the first two formation candles (500-bar
+         lookback), quality from volume % and TAP;
+         the buy/sell activity lengths (buyBars / sellBars) drive the
+         green/red bar drawn inside each zone.
+       Volume note (verified 2026-11-30 against the live 1h feed): the
+       script's volume is the formation candle's tick volume and the %
+       its share of the shown same-side zones — the engine reproduces
+       the user's TradingView zone identity, quality and TAP exactly
+       (e.g. the 1h STRONG / TAP 1 demand zone). The absolute volume and
+       % still differ from TradingView because tick volume is counted
+       per feed: this page's MT5 (MetaQuotes-Demo) feed reports ~30k
+       ticks for that candle where TradingView's feed reports ~63k, and
+       every candle scales differently, so the shares move too. That is
+       a data-provenance difference, not a formula difference.
+       The previous build's zones came from a simplified shortcut (last
+       opposite candle of the leg, full-candle height, % of the series
+       max volume) that did NOT match the script — replaced wholesale. */
+    var INTERNAL_LEN = 5, SWING_LEN = 50, OB_NUM = 5, FVG_NUM = 10;
+    var ZONE_TEST_LOOKBACK = 500, MINTICK = 0.01;
+
+    function isPivotHigh(cs, j, len){
+      if (j - len < 0 || j + len >= cs.length) return false;
+      var v = cs[j].high;
+      for (var k = j - len; k <= j + len; k++){
+        if (k === j) continue;
+        if (cs[k].high > v) return false;
+        if (cs[k].high === v && k < j) return false; // earliest bar wins ties
+      }
+      return true;
+    }
+    function isPivotLow(cs, j, len){
+      if (j - len < 0 || j + len >= cs.length) return false;
+      var v = cs[j].low;
+      for (var k = j - len; k <= j + len; k++){
+        if (k === j) continue;
+        if (cs[k].low < v) return false;
+        if (cs[k].low === v && k < j) return false;
+      }
+      return true;
+    }
+    function newStack(){ return { p:[], n:[], l:[] }; }
+    function unshiftPivot(st, price, idx){ st.p.unshift(price); st.l.unshift(price); st.n.unshift(idx); }
+
+    /* Full Pine replay over `bars`. Returns structure events, the shown
+       order blocks per side, unfilled FVGs and the final trends. */
+    function runIndicator(bars, withObs){
+      var events = [], bullObs = [], bearObs = [];
+      var up = newStack(), dn = newStack(), sup = newStack(), sdn = newStack();
+      var itrend = 0, trend = 0, hN = 0, lN = 0;
+      var prevClose = null, prevIUp = null, prevIDn = null, prevSUp = null, prevSDn = null;
+
+      function createOb(bull, loc, i){
+        var count = i - loc;
+        if (count < 1) return;
+        // Segment in Pine push order: seg[0] is the break bar,
+        // seg[count-1] the bar right after the pivot-location bar.
+        var seg = [];
+        for (var k = 0; k < count; k++){ var b = bars[i - k]; if (b) seg.push(b); }
+        if (!seg.length) return;
+        var minLow = Infinity, minPos = -1, maxHigh = -Infinity, maxPos = -1;
+        seg.forEach(function(b, idx){
+          if (b.low < minLow) { minLow = b.low; minPos = idx; }
+          if (b.high > maxHigh) { maxHigh = b.high; maxPos = idx; }
+        });
+        if (minPos < 0 || maxPos < 0) return;
+        var iU = minPos + 1, iD = maxPos + 1;
+        var cand = bars[bull ? i - iU : i - iD];
+        if (!cand) return;
+        var hl2 = (cand.high + cand.low) / 2;
+        var hlcc4 = (cand.high + cand.low + cand.close + cand.close) / 4;
+        var top = bull ? hl2 : maxHigh;
+        var btm = bull ? minLow : hl2;
+        var avg = (top + btm) / 2;
+        // "Precise" positioning adjustment.
+        if (bull) {
+          if (avg < Math.min(cand.open, cand.close) && top > hlcc4) { top = avg; avg = (top + btm) / 2; }
+        } else {
+          var ref = bars[i - iU];
+          if (ref && avg > (ref.close < ref.open ? cand.open : cand.close) && btm < hlcc4) { btm = avg; avg = (top + btm) / 2; }
+        }
+        var ob = {
+          bull: bull, top: top, btm: btm, avg: avg,
+          leftTime: bull ? seg[minPos].time : seg[maxPos].time,
+          leftIndex: bull ? i - minPos : i - maxPos,
+          volume: cand.volume,
+          dir: cand.close > cand.open ? 1 : -1,
+          wM: 1, buyBars: 0, sellBars: 0
+        };
+        var list = bull ? bullObs : bearObs;
+        list.unshift(ob);
+        // Hide overlap, method "Previous": drop the new zone when it
+        // overlaps the previous one on the same side.
+        var prev = list[1];
+        if (prev && (bull ? ob.btm < prev.top : ob.top > prev.btm)) list.shift();
+      }
+
+      function mitigate(list, bull, close){
+        for (var k = list.length - 1; k >= 0; k--){
+          if (bull ? close < list[k].btm : close > list[k].top) list.splice(k, 1);
+        }
+      }
+
+      // Buy/sell activity: each confirmed bar advances every live zone
+      // one step through the script's 3-step cycle, growing the green
+      // (buy) or red (sell) segment of the zone's inner bar.
+      function activity(list){
+        for (var k = 0; k < list.length; k++){
+          var ob = list[k];
+          if (ob.dir === 1) {
+            if (ob.wM === 1) { ob.buyBars += 1; ob.wM = 2; }
+            else if (ob.wM === 2) { ob.buyBars += 1; ob.wM = 3; }
+            else { ob.sellBars += 1; ob.wM = 1; }
+          } else {
+            if (ob.wM === 1) { ob.sellBars += 1; ob.wM = 2; }
+            else if (ob.wM === 2) { ob.sellBars += 1; ob.wM = 3; }
+            else { ob.buyBars += 1; ob.wM = 1; }
+          }
+        }
+      }
+
+      for (var i = 0; i < bars.length; i++){
+        var bar = bars[i], close = bar.close;
+        var confirmed = i < bars.length - 1;
+        var jI = i - INTERNAL_LEN, jS = i - SWING_LEN;
+        var iH = jI >= 0 && isPivotHigh(bars, jI, INTERNAL_LEN);
+        var iL = jI >= 0 && isPivotLow(bars, jI, INTERNAL_LEN);
+        var sH = jS >= 0 && isPivotHigh(bars, jS, SWING_LEN);
+        var sL = jS >= 0 && isPivotLow(bars, jS, SWING_LEN);
+
+        // structure() switch: at most one pivot registered per bar.
+        if (iH) unshiftPivot(up, bars[jI].high, jI);
+        else if (iL) unshiftPivot(dn, bars[jI].low, jI);
+        else if (sL) unshiftPivot(sdn, bars[jS].low, jS);
+        else if (sH) unshiftPivot(sup, bars[jS].high, jS);
+        if (iH) hN = jI;
+        if (iL) lN = jI;
+
+        var bullOb = false, bearOb = false, drawnThisBar = false;
+        function crossUp(level, prevLevel){
+          return level !== undefined && prevLevel !== null && prevClose !== null && prevClose <= prevLevel && close > level;
+        }
+        function crossDn(level, prevLevel){
+          return level !== undefined && prevLevel !== null && prevClose !== null && prevClose >= prevLevel && close < level;
+        }
+
+        // INTERNAL BULLISH
+        if (up.p.length > 0 && dn.l.length > 1 && crossUp(up.p[0], prevIUp)) {
+          var isChochU = itrend < 0;
+          var plusU = isChochU && (dn.l[0] || 0) > (dn.l[1] || 0);
+          events.push({ level:"internal", type: !isChochU ? "BOS" : plusU ? "CHoCH+" : "CHoCH",
+                        dir:1, price: up.p[0], t1: bars[up.n[0]].time, t2: bar.time, drawn: !drawnThisBar });
+          drawnThisBar = true; bullOb = true; itrend = 1; up.p = []; up.n = [];
+        }
+        // INTERNAL BEARISH
+        if (dn.p.length > 0 && up.l.length > 1 && crossDn(dn.p[0], prevIDn)) {
+          var isChochD = itrend > 0;
+          var plusD = isChochD && (up.l[0] || 0) < (up.l[1] || 0);
+          events.push({ level:"internal", type: !isChochD ? "BOS" : plusD ? "CHoCH+" : "CHoCH",
+                        dir:-1, price: dn.p[0], t1: bars[dn.n[0]].time, t2: bar.time, drawn: !drawnThisBar });
+          drawnThisBar = true; bearOb = true; itrend = -1; dn.p = []; dn.n = [];
+        }
+        // SWING BULLISH
+        if (sup.p.length > 0 && sdn.l.length > 1 && crossUp(sup.p[0], prevSUp)) {
+          var isChochSU = trend < 0;
+          var plusSU = isChochSU && (sdn.l[0] || 0) > (sdn.l[1] || 0);
+          events.push({ level:"swing", type: !isChochSU ? "BOS" : plusSU ? "CHoCH+" : "CHoCH",
+                        dir:1, price: sup.p[0], t1: bars[sup.n[0]].time, t2: bar.time, drawn: !drawnThisBar });
+          drawnThisBar = true; trend = 1; sup.p = []; sup.n = [];
+        }
+        // SWING BEARISH
+        if (sdn.p.length > 0 && sup.l.length > 1 && crossDn(sdn.p[0], prevSDn)) {
+          var isChochSD = trend > 0;
+          var plusSD = isChochSD && (sup.l[0] || 0) < (sup.l[1] || 0);
+          events.push({ level:"swing", type: !isChochSD ? "BOS" : plusSD ? "CHoCH+" : "CHoCH",
+                        dir:-1, price: sdn.p[0], t1: bars[sdn.n[0]].time, t2: bar.time, drawn: !drawnThisBar });
+          drawnThisBar = true; trend = -1; sdn.p = []; sdn.n = [];
+        }
+
+        if (withObs) {
+          if (bullOb) createOb(true, hN, i);
+          if (confirmed) mitigate(bullObs, true, close);
+          if (bearOb) createOb(false, lN, i);
+          if (confirmed) mitigate(bearObs, false, close);
+          if (confirmed) { activity(bullObs); activity(bearObs); }
+        }
+
+        prevClose = close;
+        prevIUp = up.p.length ? up.p[0] : null;
+        prevIDn = dn.p.length ? dn.p[0] : null;
+        prevSUp = sup.p.length ? sup.p[0] : null;
+        prevSDn = sdn.p.length ? sdn.p[0] : null;
+      }
+
+      function finish(list){
+        var shown = list.slice(0, OB_NUM);
+        var total = 0;
+        shown.forEach(function(ob){ total += ob.volume; });
+        return shown.map(function(ob){
+          var pct = total > 0 ? Math.floor(ob.volume / total * 100) : 0;
+          // TAP: touches of the zone from its left edge onward,
+          // skipping the first two formation candles.
+          var tests = 0, formation = 0, tol = MINTICK * 2;
+          var from = Math.max(Math.max(0, ob.leftIndex), bars.length - ZONE_TEST_LOOKBACK);
+          for (var k = from; k < bars.length; k++){
+            var b = bars[k];
+            if (b.time < ob.leftTime) continue;
+            formation += 1;
+            if (formation > 2 && b.high >= ob.btm - tol && b.low <= ob.top + tol) tests += 1;
+          }
+          var quality = pct < 15 ? "LOW VOLUME"
+            : tests === 0 ? "FRESH"
+            : tests <= 2 ? "STRONG"
+            : tests <= 5 ? "TESTED"
+            : tests <= 7 ? "WEAKENING" : "EXHAUSTED";
+          return { side: ob.bull ? "demand" : "supply", top: ob.top, bottom: ob.btm, avg: ob.avg,
+                   time: ob.leftTime, volume: ob.volume, volPct: pct, taps: tests,
+                   quality: quality, buyBars: ob.buyBars, sellBars: ob.sellBars };
+        });
+      }
+
+      // Fair value gaps: three-candle imbalance; a zone is dropped once
+      // a later bar trades through its far edge (gap fully filled).
+      var fvgs = [];
+      for (var f = 2; f < bars.length; f++){
+        var cur = bars[f], prev2 = bars[f - 2];
+        for (var g = fvgs.length - 1; g >= 0; g--){
+          if (fvgs[g].dir === 1 ? cur.low <= fvgs[g].bottom : cur.high >= fvgs[g].top) fvgs.splice(g, 1);
+        }
+        if (cur.low > prev2.high) fvgs.push({ dir:1, top: cur.low, bottom: prev2.high, time: cur.time });
+        else if (cur.high < prev2.low) fvgs.push({ dir:-1, top: prev2.low, bottom: cur.high, time: cur.time });
+      }
+      var fvOut = fvgs.filter(function(z){ return z.dir === 1; }).slice(-FVG_NUM)
+        .concat(fvgs.filter(function(z){ return z.dir === -1; }).slice(-FVG_NUM));
+
+      return {
+        events: events, itrend: itrend, trend: trend,
+        zones: withObs ? finish(bearObs).concat(finish(bullObs)) : [],
+        fvgs: fvOut
+      };
+    }
+
+    function computeIndicators(){
+      var cs = state.candles;
+      state.zones = []; state.fvgs = []; state.events = [];
+      if (cs.length < 30) return;
+      var res = runIndicator(cs, true);
+      state.zones = res.zones;
+      state.fvgs = res.fvgs;
+      state.events = res.events.filter(function(e){ return e.drawn; }).slice(-14)
+        .map(function(e){ return { dir: e.dir, type: e.type, level: e.price, t1: e.t1, t2: e.t2 }; });
+    }
+
+    /* ================= overlay rendering (pooled DOM, synced every frame) =================
+       EVERY overlay element — supply/demand blocks and their text, FVG
+       blocks and their FVG BULL / FVG BEAR labels, BOS/CHoCH lines and
+       their labels — is positioned purely from its candle's time and price
+       via the chart's coordinate API. The price scale re-scales vertically
+       whenever the live candle moves, and Lightweight Charts exposes no
+       event for that, so re-rendering only on horizontal scroll (the old
+       behaviour) left every element floating at stale pixels while the
+       candles moved underneath. Instead the overlay re-syncs on every
+       animation frame: pan, zoom, scroll, vertical rescale and live ticks
+       all keep each element glued to its exact candle. Elements are
+       pooled and merely hidden when off-pane (never destroyed), and label
+       HTML is rewritten only when its content actually changes — no
+       flicker, no drift. */
+    var overlay = $("overlay");
+    var pool = {};
+    var renderQueued = false;
+    var syncStarted = false;
+    function requestRender(){
+      if (renderQueued) return;
+      renderQueued = true;
+      requestAnimationFrame(function(){ renderQueued = false; renderOverlay(); });
+    }
+    function startOverlaySync(){
+      if (syncStarted) return;
+      syncStarted = true;
+      (function loop(){ renderOverlay(); requestAnimationFrame(loop); })();
+    }
+    function getEl(key, cls){
+      var el = pool[key];
+      if (!el) { el = document.createElement("div"); el.className = cls; overlay.appendChild(el); pool[key] = el; }
+      if (el.className !== cls) { el.className = cls; el._sig = null; }
+      return el;
+    }
+    function setLabel(el, sig, html){
+      if (el._sig !== sig) { el._sig = sig; el.innerHTML = html; }
+    }
+    function hideAll(){
+      for (var k in pool) pool[k].style.display = "none";
+    }
+    function renderOverlay(){
+      if (!chart || !series) return;
+      var ts = chart.timeScale();
+      var paneW = 0;
+      try { paneW = ts.width(); } catch(e){}
+      if (!paneW) paneW = overlay.clientWidth;
+      var paneH = overlay.clientHeight;
+      if (!paneW || !paneH || !state.candles.length) { hideAll(); return; }
+      if (Math.abs(overlay.clientWidth - paneW) > 1) overlay.style.width = paneW + "px";
+      var used = {};
+      function X(t){ var x = ts.timeToCoordinate(t); return x == null ? null : x; }
+      function Y(p){ var y = series.priceToCoordinate(p); return y == null ? null : y; }
+
+      if (state.showZones) {
+        // Bar spacing in px, for the activity-bar lengths (Pine draws
+        // them in bar units: blVP / brVP).
+        var lastC = state.candles[state.candles.length - 1];
+        var prevC = state.candles[state.candles.length - 2];
+        var xLast = lastC ? X(lastC.time) : null;
+        var barSpacing = 0;
+        if (lastC && prevC) {
+          var xa = X(prevC.time);
+          if (xa != null && xLast != null) barSpacing = Math.max(0, xLast - xa);
+        }
+        state.zones.forEach(function(z, i){
+          var key = "z" + z.side + i;
+          var x1 = X(z.time); if (x1 == null) return;
+          var yT = Y(z.top), yB = Y(z.bottom), yM = Y(z.avg); if (yT == null || yB == null || yM == null) return;
+          if (x1 > paneW || yB < 0 || yT > paneH) return;
+          used[key] = 1;
+          var el = getEl(key, "zone");
+          var left = Math.max(0, x1);
+          el.style.display = "";
+          el.style.left = left + "px";
+          el.style.top = yT + "px";
+          el.style.width = (paneW - left) + "px";
+          el.style.height = Math.max(2, yB - yT) + "px";
+          var bg = z.side === "supply" ? "rgba(220,38,38,0.10)" : "rgba(22,163,74,0.10)";
+          if (el._bg !== bg) { el._bg = bg; el.style.background = bg; }
+          // Inner buy/sell activity bar at the zone's left edge: green
+          // (buy) segment across the top half, red (sell) across the
+          // bottom half, lengths from the script's activity cycle.
+          var maxTab = Math.max(0, paneW - left);
+          var buyW = Math.min(z.buyBars * barSpacing, maxTab);
+          if (buyW > 0 && yM > yT) {
+            var kb = "zb" + z.side + i; used[kb] = 1;
+            var tb = getEl(kb, "act-buy");
+            tb.style.display = "";
+            tb.style.left = left + "px"; tb.style.top = yT + "px";
+            tb.style.width = buyW + "px"; tb.style.height = Math.max(1, yM - yT) + "px";
+          }
+          var sellW = Math.min(z.sellBars * barSpacing, maxTab);
+          if (sellW > 0 && yB > yM) {
+            var ks = "zs" + z.side + i; used[ks] = 1;
+            var tsl = getEl(ks, "act-sell");
+            tsl.style.display = "";
+            tsl.style.left = left + "px"; tsl.style.top = yM + "px";
+            tsl.style.width = sellW + "px"; tsl.style.height = Math.max(1, yB - yM) + "px";
+          }
+          // Dashed middle line at the zone average, zone start to the
+          // last bar (the script's middle line).
+          if (xLast != null && xLast > left) {
+            var km = "zm" + z.side + i; used[km] = 1;
+            var ml = getEl(km, "midline");
+            ml.style.display = "";
+            ml.style.left = left + "px"; ml.style.top = yM + "px";
+            ml.style.width = (Math.min(paneW, xLast) - left) + "px";
+            var mc = z.side === "supply" ? "rgba(220,38,38,0.6)" : "rgba(22,163,74,0.6)";
+            if (ml._col !== mc) { ml._col = mc; ml.style.borderTopColor = mc; }
+          }
+          // The label is ALWAYS drawn (user, 2026-12-01: on the
+          // tablet in fullscreen, zoomed out, zones are only a few
+          // px tall and the old h>=15 gate made every volume label
+          // vanish). The font simply shrinks when the block is thin
+          // on screen; the label may overflow the block vertically,
+          // exactly as a Pine label sits on its box.
+          var h = yB - yT;
+          var lfs = h >= 15 ? "" : (h >= 9 ? ' style="font-size:9px"' : ' style="font-size:8px"');
+          var qfs = h >= 15 ? "" : (h >= 9 ? ' style="font-size:10px"' : ' style="font-size:9px"');
+          var sig = "L|" + z.side + "|" + z.quality + "|" + z.volume + "|" + z.volPct + "|" + z.taps + "|" + lfs;
+          var html = '<div class="zlabel"' + lfs + '><span class="q"' + qfs + '>' + z.quality + '</span> <span class="m">· Vol ' + fmt(z.volume, 0) + " · " + z.volPct + "% · TAP " + z.taps + "</span></div>";
+          setLabel(el, sig, html);
+        });
+      }
+      if (state.showFvg) {
+        state.fvgs.forEach(function(g, i){
+          var key = "f" + i;
+          var x1 = X(g.time); if (x1 == null) return;
+          var yT = Y(g.top), yB = Y(g.bottom); if (yT == null || yB == null) return;
+          if (x1 > paneW || yB < 0 || yT > paneH) return;
+          used[key] = 1;
+          var el = getEl(key, "zone");
+          var left = Math.max(0, x1);
+          el.style.display = "";
+          el.style.left = left + "px";
+          el.style.top = yT + "px";
+          el.style.width = (paneW - left) + "px";
+          el.style.height = Math.max(2, yB - yT) + "px";
+          var bg = g.dir === 1 ? "rgba(22,163,74,0.10)" : "rgba(220,38,38,0.08)";
+          if (el._bg !== bg) { el._bg = bg; el.style.background = bg; }
+          // Always labelled, like the zones — thin FVGs zoomed out
+          // get a smaller font instead of no label at all.
+          var fh = yB - yT;
+          var ffs = fh >= 14 ? "" : (fh >= 8 ? ' style="font-size:9px"' : ' style="font-size:8px"');
+          setLabel(el, "F|" + g.dir + "|" + ffs, '<div class="zlabel"' + ffs + '>' + (g.dir === 1 ? "FVG BULL" : "FVG BEAR") + "</div>");
+        });
+      }
+      if (state.showStruct) {
+        state.events.forEach(function(ev, i){
+          var key = "s" + i, keyL = "sl" + i;
+          var x1 = X(ev.t1), x2 = X(ev.t2), y = Y(ev.level);
+          if (x1 == null || x2 == null || y == null) return;
+          if (x2 < 0 || x1 > paneW || y < 0 || y > paneH) return;
+          used[key] = 1; used[keyL] = 1;
+          var col = ev.dir === 1 ? "#15803d" : "#dc2626";
+          var ln = getEl(key, "hline");
+          ln.style.display = "";
+          ln.style.left = Math.max(0, x1) + "px";
+          ln.style.top = y + "px";
+          ln.style.width = Math.max(0, Math.min(paneW, x2) - Math.max(0, x1)) + "px";
+          if (ln._col !== col) { ln._col = col; ln.style.borderTopColor = col; }
+          var tg = getEl(keyL, "tag");
+          tg.style.display = "";
+          tg.style.left = Math.min(paneW - 24, Math.max(24, x2)) + "px";
+          tg.style.top = (ev.dir === 1 ? y - 11 : y + 11) + "px";
+          if (tg._col !== col) { tg._col = col; tg.style.color = col; }
+          if (tg.textContent !== ev.type) tg.textContent = ev.type;
+        });
+      }
+      // Anything not drawn this frame is off-pane or toggled off: hide it,
+      // don't destroy it — it reappears in place when its candle does.
+      for (var k in pool) if (!used[k]) pool[k].style.display = "none";
+    }
+
+    /* ================= MTF direction strip =================
+       Each chip is that timeframe's INTERNAL trend from the same Pine
+       replay that builds the zones (not a price-momentum shortcut);
+       OVERALL follows the script's scanner rule: BUY / SELL only when
+       at least 4 of the 5 timeframes agree. */
+    function loadMTF(){
+      var dirs = [];
+      var pending = MTF_TFS.length + 1; // +1: the 1m zone check below (DEV)
+      MTF_TFS.forEach(function(m, idx){
+        var isAlert = ZONE_ALERT_TFS.some(function(z){ return z.worker === m.worker; });
+        fetchJson(WORKER + "/candles?timeframe=" + m.worker + "&limit=" + (isAlert ? 500 : 200), 15000)
+          .then(function(raw){
+            var cs = parseCandles(raw);
+            if (cs.length >= 30) {
+              var res = runIndicator(cs, isAlert);
+              dirs[idx] = res.itrend;
+              if (isAlert) diffZones(m, res.zones, cs);
+            } else dirs[idx] = 0;
+          })
+          .catch(function(){ dirs[idx] = 0; })
+          .then(function(){
+            if (--pending === 0) renderMTF(dirs);
+          });
+      });
+      // 1m is not in the trend strip, but it is the alert set (DEV only).
+      fetchJson(WORKER + "/candles?timeframe=1m&limit=500", 15000)
+        .then(function(raw){
+          var cs = parseCandles(raw);
+          if (cs.length >= 30) diffZones({ label:"1M", worker:"1m" }, runIndicator(cs, true).zones, cs);
+        })
+        .catch(function(){})
+        .then(function(){
+          if (--pending === 0) renderMTF(dirs);
+        });
+    }
+    function renderMTF(dirs){
+      var html = "", ups = 0, dns = 0;
+      MTF_TFS.forEach(function(m, i){
+        var d = dirs[i] || 0;
+        if (d > 0) ups++; else if (d < 0) dns++;
+        var cls = d > 0 ? "up" : d < 0 ? "down" : "flat";
+        var arr = d > 0 ? "▲" : d < 0 ? "▼" : "•";
+        html += '<span class="mtf-chip ' + cls + '">' + m.label + ' <span class="arr">' + arr + "</span></span>";
+      });
+      var overall = ups >= 4 ? 1 : dns >= 4 ? -1 : 0;
+      var oVal = overall === 1 ? "BUY" : overall === -1 ? "SELL" : "BUY/SELL";
+      var oCls = overall === 1 ? "up" : overall === -1 ? "down" : "flat";
+      html += '<span class="mtf-chip overall ' + oCls + '"><span class="ow">OVERALL&nbsp;</span>' + oVal + "</span>";
+      $("mtf").innerHTML = html;
+      fitTfBar();
+    }
+
+    /* ================= zone alerts =================
+       (user, 2026-12-01) Two things, and only these two:
+       - FRESH zones forming — listed, never an alert.
+       - BROKEN zones — a zone whose far edge a CONFIRMED close
+         has traded through (the Pine's own "Absolute" mitigation:
+         demand breaks on a close below its bottom, supply on a
+         close above its top). A red banner pops for each new break
+         and the list keeps it.
+       DEV ONLY: watched on 1m, whatever timeframe the chart is
+       showing. Runs off the MTF fetch cycle (every 2 min) so it
+       adds no extra load beyond one 1m fetch. BOS/CHoCH
+       rendering is untouched. */
+    // DEV ONLY (2026-12-01): zone-break alerts watch 1m only, for
+    // testing — 1m zones form and break constantly, so breaks show
+    // up within minutes. Live still watches 15m · 30m · 1h · 4h.
+    var ZONE_ALERT_TFS = [
+      { label:"1M", worker:"1m" }
+    ];
+    var zonePrev = {};    // worker -> last seen zones [{side, top, bottom, quality, taps}]
+    var zoneSeeded = {};  // worker -> first sighting seeds silently (no flood of "fresh")
+    var zoneEvents = [];  // newest first, {kind:"broken"|"fresh", tf, side, top, bottom, quality, taps, at}
+    function sameZone(a, b){
+      return a.side === b.side && Math.abs(a.top - b.top) < 0.05 && Math.abs(a.bottom - b.bottom) < 0.05;
+    }
+    function diffZones(m, zones, cs){
+      var prev = zonePrev[m.worker] || [];
+      if (!zoneSeeded[m.worker]) {
+        zonePrev[m.worker] = zones;
+        zoneSeeded[m.worker] = true;
+        return;
+      }
+      // A wick through the zone on the forming bar is not a break:
+      // only the last CONFIRMED close counts.
+      var lc = cs.length > 1 ? cs[cs.length - 2].close : (cs.length ? cs[cs.length - 1].close : null);
+      prev.forEach(function(p){
+        var stillThere = zones.some(function(z){ return sameZone(p, z); });
+        if (!stillThere && lc != null) {
+          var broken = p.side === "demand" ? lc < p.bottom : lc > p.top;
+          if (broken) addZoneEvent("broken", m, p);
+        }
+      });
+      zones.forEach(function(z){
+        var wasThere = prev.some(function(p){ return sameZone(p, z); });
+        if (!wasThere) addZoneEvent("fresh", m, z);
+      });
+      zonePrev[m.worker] = zones;
+    }
+    function addZoneEvent(kind, m, z){
+      zoneEvents.unshift({ kind: kind, tf: m.label, side: z.side, top: z.top, bottom: z.bottom,
+        quality: z.quality, taps: z.taps, at: Date.now() });
+      if (zoneEvents.length > 12) zoneEvents.length = 12;
+      if (kind === "broken") showBreakBanner(zoneEvents[0]);
+      renderZoneAlerts();
+    }
+    function fmtClock(ms){
+      var d = new Date(ms);
+      return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+    }
+    function showBreakBanner(e){
+      var b = $("zaBanner");
+      b.innerHTML = '<span class="za-warn">⚠</span><span><b>ZONE BROKEN</b> — ' + e.tf + ' '
+        + (e.side === "demand" ? "Demand" : "Supply") + ' ' + fmt(e.bottom) + '–' + fmt(e.top)
+        + ' · ' + e.quality + ' · ' + fmtClock(e.at) + ' — '
+        + (e.side === "demand" ? "buy" : "sell") + ' setup invalid</span>'
+        + '<button class="za-x" id="zaX" aria-label="Dismiss">✕</button>';
+      b.style.display = "flex";
+      $("zaX").addEventListener("click", function(ev){ ev.stopPropagation(); b.style.display = "none"; });
+    }
+    function zoneGroupHtml(title, list, isBroken){
+      var h = '<div class="za-group-title' + (isBroken ? ' broken' : '') + '">' + title + '</div>';
+      list.slice(0, 6).forEach(function(e){
+        h += '<div class="za-row' + (isBroken ? ' broken' : '') + '">'
+          + '<span class="za-tf">' + e.tf + '</span>'
+          + '<span class="za-side ' + e.side + '">' + (e.side === "demand" ? "DEMAND" : "SUPPLY") + '</span>'
+          + '<span class="za-range">' + fmt(e.bottom) + ' – ' + fmt(e.top) + '</span>'
+          + '<span class="za-q">' + e.quality + (e.taps ? ' · TAP ' + e.taps : '') + '</span>'
+          + '<span class="za-time">' + (isBroken ? 'BROKEN ' : '') + fmtClock(e.at) + '</span>'
+          + '</div>';
+      });
+      return h;
+    }
+    function renderZoneAlerts(){
+      var broken = zoneEvents.filter(function(e){ return e.kind === "broken"; });
+      var fresh = zoneEvents.filter(function(e){ return e.kind === "fresh"; });
+      $("zaCount").innerHTML = (broken.length || fresh.length)
+        ? '<b class="broken">' + broken.length + ' broken</b> · <b class="fresh">' + fresh.length + ' fresh</b>'
+        : 'Watching 1m (DEV)';
+      $("zaBroken").innerHTML = broken.length ? zoneGroupHtml("BROKEN — SETUP INVALID", broken, true) : "";
+      $("zaFresh").innerHTML = fresh.length ? zoneGroupHtml("FRESH ZONES", fresh, false)
+        : '<div class="za-empty">No broken or fresh zones yet — watching 1m (DEV).</div>';
+    }
+    $("zaHead").addEventListener("click", function(){
+      var body = $("zaBody");
+      var hidden = body.style.display === "none";
+      body.style.display = hidden ? "" : "none";
+      $("zaToggle").textContent = hidden ? "⌃" : "⌄";
+    });
+    renderZoneAlerts();
+
+    /* ================= candle countdown ================= */
+    function tickCountdown(){
+      var cd = $("countdown"), pz = $("paused");
+      if (state.paused) { cd.style.display = "none"; pz.style.display = "block"; return; }
+      pz.style.display = "none";
+      var cs = state.candles;
+      if (!cs.length || !state.quote) { cd.style.display = "none"; return; }
+      var last = cs[cs.length - 1];
+      var remain;
+      if (state.tf.id === "1M") {
+        var d = new Date(last.time * 1000);
+        var next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) / 1000;
+        remain = next - Date.now() / 1000;
+      } else {
+        remain = last.time + state.tf.secs - Date.now() / 1000;
+      }
+      if (remain < 0) remain = 0;
+      cd.textContent = fmtRemain(remain);
+      cd.style.display = "block";
+    }
+    function fmtRemain(s){
+      s = Math.floor(s);
+      var d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+      function p(n){ return (n < 10 ? "0" : "") + n; }
+      if (d > 0) return d + "d " + h + "h";
+      if (h > 0) return h + ":" + p(m) + ":" + p(ss);
+      return p(m) + ":" + p(ss);
+    }
+
+    /* ================= timeframe bar ================= */
+    var tfBtnsBox = $("tfBtns"), tfMenu = $("tfMenu");
+    TFS.forEach(function(tf){
+      var b = document.createElement("button");
+      b.className = "tf-btn"; b.textContent = tf.label; b.dataset.tf = tf.id;
+      b.addEventListener("click", function(){ setTF(tf); });
+      tfBtnsBox.appendChild(b);
+      var m = document.createElement("button");
+      m.textContent = tf.label; m.dataset.tf = tf.id;
+      m.addEventListener("click", function(){ setTF(tf); tfMenu.classList.remove("open"); });
+      tfMenu.appendChild(m);
+    });
+    $("tfMenuBtn").addEventListener("click", function(e){ e.stopPropagation(); tfMenu.classList.toggle("open"); });
+    document.addEventListener("click", function(e){ if (!tfMenu.contains(e.target)) tfMenu.classList.remove("open"); });
+
+    function setTF(tf){
+      state.tf = tf;
+      document.querySelectorAll(".tf-btn, .tf-menu button").forEach(function(b){
+        b.classList.toggle("active", b.dataset.tf === tf.id);
+      });
+      fitTfBar();
+      $("empty").textContent = "Loading candles…"; $("empty").style.display = "flex";
+      if (candleRetryTimer) { clearTimeout(candleRetryTimer); candleRetryTimer = null; }
+      candleRetryDelay = 5000;
+      loadCandles(tf);
+    }
+    function fitTfBar(){
+      // Keep the bar one clean line: timeframe buttons that don't fit
+      // are hidden (they stay reachable in the ⋯ menu) and the active
+      // timeframe's button is never hidden.
+      // FULLSCREEN uses fixed tiers on the bar width alone — how many
+      // buttons show is never measured against the trend strip or the
+      // title. The previous code subtracted those elements' measured
+      // widths, and on a phone entering fullscreen (rotation, the
+      // strip reflowing as its per-timeframe chips hide, the
+      // condensed title font still loading) a measurement taken
+      // mid-transition could leave nearly every timeframe hidden
+      // under the ⋯ menu even though the settled layout had room
+      // for them — the "timeframes are gone" failure. The tiers are
+      // sized so the whole row (buttons + ⋯ + title + OVERALL chip)
+      // always fits with room to spare:
+      //   bar ≤ 760px  → ONE button: the phone rule (user, 2026-12-01)
+      //                  — only the active timeframe shows; every
+      //                  other timeframe lives in the ⋯ dropdown.
+      //                  Keeping the left group this small is also
+      //                  what lets the centred title breathe;
+      //   761–1000px   → SIX buttons (landscape phones, small
+      //                  windows), same active swap;
+      //   wider        → all nine.
+      // The normal (non-fullscreen) view keeps the width-based
+      // fitting below, exactly as before.
+      var bar = $("tfbar"), mtf = $("mtf");
+      var btns = tfBtnsBox.children;
+      for (var i = 0; i < btns.length; i++) btns[i].style.display = "";
+      if (document.body.classList.contains("fs")) {
+        var w = bar.clientWidth;
+        var n = w <= 760 ? 1 : w <= 1000 ? 6 : btns.length;
+        if (n < btns.length) {
+          var activeIdx = -1;
+          for (var a = 0; a < btns.length; a++) {
+            if (btns[a].dataset.tf === state.tf.id) { activeIdx = a; break; }
+          }
+          var show = {};
+          for (var s = 0; s < n; s++) show[s] = 1;
+          if (activeIdx >= n) { delete show[n - 1]; show[activeIdx] = 1; }
+          for (var m = 0; m < btns.length; m++) {
+            if (!show[m]) btns[m].style.display = "none";
+          }
+        }
+        return;
+      }
+      var menuW = $("tfMenuBtn").offsetWidth + 8;
+      var avail = bar.clientWidth - mtf.offsetWidth - menuW - 28;
+      var usedW = 0;
+      for (var j = 0; j < btns.length; j++){
+        var bw = btns[j].offsetWidth + 4;
+        var isActive = btns[j].dataset.tf === state.tf.id;
+        if (!isActive && usedW + bw > avail && j > 0) {
+          btns[j].style.display = "none";
+        } else {
+          usedW += bw;
+        }
+      }
+    }
+
+    /* ================= toggles / fullscreen =================
+       There is deliberately no collapse control: the gold price is
+       never hidden. Full screen uses the standard Fullscreen API; in
+       fullscreen the .fs rules leave only the chart and the timeframe
+       bar (timeframe buttons + GOLD BANK INDICATOR title + the single
+       OVERALL BUY/SELL chip; the per-timeframe trend chips are hidden)
+       on screen, and exiting fullscreen restores the normal layout. */
+    function bindToggle(id, key){
+      $(id).addEventListener("click", function(){
+        state[key] = !state[key];
+        $(id).setAttribute("aria-pressed", state[key] ? "true" : "false");
+        try { localStorage.setItem("gb-toggles", JSON.stringify({ showZones: state.showZones, showStruct: state.showStruct, showFvg: state.showFvg })); } catch(e){}
+        requestRender();
+      });
+    }
+    bindToggle("togZones", "showZones");
+    bindToggle("togStruct", "showStruct");
+    bindToggle("togFvg", "showFvg");
+    // Toggle choices are remembered per device (user, 2026-12-01:
+    // on a fresh tablet the FVG toggle started OFF again and the
+    // FVG levels "disappeared"). Once set on a device, they stick.
+    try {
+      var savedTog = JSON.parse(localStorage.getItem("gb-toggles") || "null");
+      if (savedTog) {
+        [["togZones","showZones"],["togStruct","showStruct"],["togFvg","showFvg"]].forEach(function(pair){
+          if (typeof savedTog[pair[1]] === "boolean") {
+            state[pair[1]] = savedTog[pair[1]];
+            $(pair[0]).setAttribute("aria-pressed", state[pair[1]] ? "true" : "false");
+          }
+        });
+      }
+    } catch(e){}
+
+    $("fsBtn").addEventListener("click", function(){
+      if (document.fullscreenElement) {
+        if (document.exitFullscreen) document.exitFullscreen();
+      } else if (document.documentElement.requestFullscreen) {
+        var p = document.documentElement.requestFullscreen();
+        if (p && p.catch) p.catch(function(){});
+      }
+    });
+    document.addEventListener("fullscreenchange", function(){
+      document.body.classList.toggle("fs", !!document.fullscreenElement);
+      resizeChart();
+      fitTfBar();
+    });
+    // No exit button in fullscreen (user, 2026-12-01 — he asked for
+    // an easy way back, not another button): tapping the GOLD BANK
+    // INDICATOR title in the bar exits fullscreen. The browser's own
+    // Back gesture / Esc also exits, as standard.
+    $("fsTitle").addEventListener("click", function(){
+      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen();
+    });
+    $("collapseBtn").addEventListener("click", function(){
+      var on = document.body.classList.toggle("collapsed");
+      this.setAttribute("aria-pressed", on ? "true" : "false");
+      this.textContent = on ? "⌃" : "⌄";
+      resizeChart();
+      fitTfBar();
+    });
+
+    /* ================= boot + timers ================= */
+    initChart();
+    startOverlaySync();
+    document.querySelectorAll(".tf-btn, .tf-menu button").forEach(function(b){
+      b.classList.toggle("active", b.dataset.tf === state.tf.id);
+    });
+    resizeChart();
+    fitTfBar();
+    window.addEventListener("resize", fitTfBar);
+    window.addEventListener("orientationchange", fitTfBar);
+    new ResizeObserver(fitTfBar).observe($("tfbar"));
+    loadCandles(state.tf);
+    loadDay();
+    pollQuote();
+    loadMTF();
+    setInterval(pollQuote, 3000);
+    setInterval(function(){ loadCandles(state.tf); }, 60000);
+    setInterval(function(){ loadDay(); loadMTF(); }, 120000);
+    setInterval(tickCountdown, 500);
+    </script>
+  </body>
+</html>
