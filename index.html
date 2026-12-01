@@ -968,11 +968,17 @@
             var mc = z.side === "supply" ? "rgba(220,38,38,0.6)" : "rgba(22,163,74,0.6)";
             if (ml._col !== mc) { ml._col = mc; ml.style.borderTopColor = mc; }
           }
-          var h = yB - yT, sig, html = "";
-          if (h >= 15) {
-            sig = "L|" + z.side + "|" + z.quality + "|" + z.volume + "|" + z.volPct + "|" + z.taps;
-            html = '<div class="zlabel"><span class="q">' + z.quality + '</span> <span class="m">· Vol ' + fmt(z.volume, 0) + " · " + z.volPct + "% · TAP " + z.taps + "</span></div>";
-          } else sig = "E";
+          // The label is ALWAYS drawn (user, 2026-12-01: on the
+          // tablet in fullscreen, zoomed out, zones are only a few
+          // px tall and the old h>=15 gate made every volume label
+          // vanish). The font simply shrinks when the block is thin
+          // on screen; the label may overflow the block vertically,
+          // exactly as a Pine label sits on its box.
+          var h = yB - yT;
+          var lfs = h >= 15 ? "" : (h >= 9 ? ' style="font-size:9px"' : ' style="font-size:8px"');
+          var qfs = h >= 15 ? "" : (h >= 9 ? ' style="font-size:10px"' : ' style="font-size:9px"');
+          var sig = "L|" + z.side + "|" + z.quality + "|" + z.volume + "|" + z.volPct + "|" + z.taps + "|" + lfs;
+          var html = '<div class="zlabel"' + lfs + '><span class="q"' + qfs + '>' + z.quality + '</span> <span class="m">· Vol ' + fmt(z.volume, 0) + " · " + z.volPct + "% · TAP " + z.taps + "</span></div>";
           setLabel(el, sig, html);
         });
       }
@@ -992,9 +998,11 @@
           el.style.height = Math.max(2, yB - yT) + "px";
           var bg = g.dir === 1 ? "rgba(22,163,74,0.10)" : "rgba(220,38,38,0.08)";
           if (el._bg !== bg) { el._bg = bg; el.style.background = bg; }
-          if (yB - yT >= 14) {
-            setLabel(el, "F|" + g.dir, '<div class="zlabel">' + (g.dir === 1 ? "FVG BULL" : "FVG BEAR") + "</div>");
-          } else setLabel(el, "E", "");
+          // Always labelled, like the zones — thin FVGs zoomed out
+          // get a smaller font instead of no label at all.
+          var fh = yB - yT;
+          var ffs = fh >= 14 ? "" : (fh >= 8 ? ' style="font-size:9px"' : ' style="font-size:8px"');
+          setLabel(el, "F|" + g.dir + "|" + ffs, '<div class="zlabel"' + ffs + '>' + (g.dir === 1 ? "FVG BULL" : "FVG BEAR") + "</div>");
         });
       }
       if (state.showStruct) {
@@ -1186,12 +1194,27 @@
       $(id).addEventListener("click", function(){
         state[key] = !state[key];
         $(id).setAttribute("aria-pressed", state[key] ? "true" : "false");
+        try { localStorage.setItem("gb-toggles", JSON.stringify({ showZones: state.showZones, showStruct: state.showStruct, showFvg: state.showFvg })); } catch(e){}
         requestRender();
       });
     }
     bindToggle("togZones", "showZones");
     bindToggle("togStruct", "showStruct");
     bindToggle("togFvg", "showFvg");
+    // Toggle choices are remembered per device (user, 2026-12-01:
+    // on a fresh tablet the FVG toggle started OFF again and the
+    // FVG levels "disappeared"). Once set on a device, they stick.
+    try {
+      var savedTog = JSON.parse(localStorage.getItem("gb-toggles") || "null");
+      if (savedTog) {
+        [["togZones","showZones"],["togStruct","showStruct"],["togFvg","showFvg"]].forEach(function(pair){
+          if (typeof savedTog[pair[1]] === "boolean") {
+            state[pair[1]] = savedTog[pair[1]];
+            $(pair[0]).setAttribute("aria-pressed", state[pair[1]] ? "true" : "false");
+          }
+        });
+      }
+    } catch(e){}
 
     $("fsBtn").addEventListener("click", function(){
       if (document.fullscreenElement) {
