@@ -87,6 +87,13 @@
       .tf-menu button{display:flex;width:100%;align-items:center;justify-content:space-between;border:0;background:transparent;border-radius:6px;padding:0 10px;font-weight:600;font-size:13px;color:var(--ink);}
       .tf-menu button.active{background:var(--chip);}
       .mtf{display:flex;align-items:center;gap:4px;margin-left:auto;flex:none;overflow:hidden;}
+      #tfBtns{flex:0 1 auto;min-width:0;}
+      /* In fullscreen the timeframe group never flex-shrinks: with the
+         fixed fitTfBar() tiers the row always fits, and if some
+         unforeseen width shortage ever appeared, the title (the one
+         decorative element) yields first — a timeframe button can
+         never be squeezed or clipped out of the bar again. */
+      body.fs #tfBtns{flex:none;}
       /* Fullscreen only: indicator name in the timeframe bar, in normal
          flow between the timeframe buttons (left) and the trend strip
          (right) — never absolutely positioned, so it can never overlap
@@ -94,11 +101,13 @@
          narrow enough to fit on a phone in fullscreen; it is never
          hidden. Auto margins on both the title and the trend strip
          split the spare space evenly, which keeps the title centred
-         in the gap. fitTfBar() counts the title's width when deciding
-         how many timeframe buttons fit beside it. */
+         in the gap. fitTfBar() picks how many timeframe buttons show
+         from the bar width alone (fixed tiers), never from the
+         title's measured width; the title is the one element allowed
+         to shrink if room ever runs out. */
       .fs-title{display:none;}
       body.fs .fs-title{
-        display:block;flex:none;margin-left:auto;
+        display:block;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;margin-left:auto;
         font-family:"Oswald","Arial Narrow","Helvetica Neue Condensed",sans-serif;
         font-size:15px;font-weight:700;letter-spacing:.05em;color:#000;white-space:nowrap;
       }
@@ -231,7 +240,7 @@
     </header>
 
     <div class="tfbar" id="tfbar">
-      <div id="tfBtns" style="display:flex;gap:4px;align-items:center;overflow:hidden;flex:0 1 auto;min-width:0;"></div>
+      <div id="tfBtns" style="display:flex;gap:4px;align-items:center;overflow:hidden;"></div>
       <button class="tf-menu-btn" id="tfMenuBtn" aria-label="All timeframes" aria-haspopup="true">⋯</button>
       <div class="tf-menu" id="tfMenu" role="menu"></div>
       <div class="fs-title" aria-hidden="true">GOLD BANK INDICATOR</div>
@@ -1083,46 +1092,58 @@
     }
     function fitTfBar(){
       // Keep the bar one clean line: timeframe buttons that don't fit
-      // are hidden (they stay reachable in the ⋯ menu). The space
-      // reserved is the bar width minus the trend strip, the ⋯ button,
-      // the bar's own padding/gaps — and, in fullscreen, the condensed
-      // GOLD BANK INDICATOR title, which now sits in normal flow and
-      // is always shown. The active timeframe's button is never hidden,
-      // so the left group is always complete and unclipped.
-      // Fullscreen-on-a-phone rule (fullscreen + narrow bar, 760px
-      // breakpoint): exactly THREE timeframe buttons stay in the
-      // bar — the first three, with the active timeframe swapped
-      // into the third slot when it sits further along — and every
-      // other timeframe is reachable only via the ⋯ overflow menu.
-      // The normal (non-fullscreen) view is unaffected: it uses the
-      // width-based fitting below, exactly as before.
+      // are hidden (they stay reachable in the ⋯ menu) and the active
+      // timeframe's button is never hidden.
+      // FULLSCREEN uses fixed tiers on the bar width alone — how many
+      // buttons show is never measured against the trend strip or the
+      // title. The previous code subtracted those elements' measured
+      // widths, and on a phone entering fullscreen (rotation, the
+      // strip reflowing as its per-timeframe chips hide, the
+      // condensed title font still loading) a measurement taken
+      // mid-transition could leave nearly every timeframe hidden
+      // under the ⋯ menu even though the settled layout had room
+      // for them — the "timeframes are gone" failure. The tiers are
+      // sized so the whole row (buttons + ⋯ + title + OVERALL chip)
+      // always fits with room to spare:
+      //   bar ≤ 760px  → THREE buttons: the phone rule — first
+      //                  three, with the active timeframe swapped
+      //                  into the last slot when it sits further
+      //                  along; the rest live in the ⋯ menu;
+      //   761–1000px   → SIX buttons (landscape phones, small
+      //                  windows), same active swap;
+      //   wider        → all nine.
+      // The normal (non-fullscreen) view keeps the width-based
+      // fitting below, exactly as before.
       var bar = $("tfbar"), mtf = $("mtf");
       var btns = tfBtnsBox.children;
       for (var i = 0; i < btns.length; i++) btns[i].style.display = "";
-      if (document.body.classList.contains("fs") && bar.clientWidth <= 760) {
-        var activeIdx = -1;
-        for (var a = 0; a < btns.length; a++) {
-          if (btns[a].dataset.tf === state.tf.id) { activeIdx = a; break; }
-        }
-        var show = { 0: 1, 1: 1, 2: 1 };
-        if (activeIdx > 2) { delete show[2]; show[activeIdx] = 1; }
-        for (var n = 0; n < btns.length; n++) {
-          if (!show[n]) btns[n].style.display = "none";
+      if (document.body.classList.contains("fs")) {
+        var w = bar.clientWidth;
+        var n = w <= 760 ? 3 : w <= 1000 ? 6 : btns.length;
+        if (n < btns.length) {
+          var activeIdx = -1;
+          for (var a = 0; a < btns.length; a++) {
+            if (btns[a].dataset.tf === state.tf.id) { activeIdx = a; break; }
+          }
+          var show = {};
+          for (var s = 0; s < n; s++) show[s] = 1;
+          if (activeIdx >= n) { delete show[n - 1]; show[activeIdx] = 1; }
+          for (var m = 0; m < btns.length; m++) {
+            if (!show[m]) btns[m].style.display = "none";
+          }
         }
         return;
       }
-      var title = document.querySelector(".fs-title");
-      var titleW = (document.body.classList.contains("fs") && title) ? title.offsetWidth + 10 : 0;
       var menuW = $("tfMenuBtn").offsetWidth + 8;
-      var avail = bar.clientWidth - mtf.offsetWidth - menuW - titleW - 28;
+      var avail = bar.clientWidth - mtf.offsetWidth - menuW - 28;
       var usedW = 0;
       for (var j = 0; j < btns.length; j++){
-        var w = btns[j].offsetWidth + 4;
+        var bw = btns[j].offsetWidth + 4;
         var isActive = btns[j].dataset.tf === state.tf.id;
-        if (!isActive && usedW + w > avail && j > 0) {
+        if (!isActive && usedW + bw > avail && j > 0) {
           btns[j].style.display = "none";
         } else {
-          usedW += w;
+          usedW += bw;
         }
       }
     }
@@ -1168,6 +1189,7 @@
     resizeChart();
     fitTfBar();
     window.addEventListener("resize", fitTfBar);
+    window.addEventListener("orientationchange", fitTfBar);
     new ResizeObserver(fitTfBar).observe($("tfbar"));
     loadCandles(state.tf);
     loadDay();
