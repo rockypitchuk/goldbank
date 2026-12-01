@@ -160,6 +160,38 @@
          normal view keeps the full strip. */
       @media (max-width:760px){ .mtf-chip.overall .ow{display:none;} }
 
+      /* ---------- zone alerts (user, 2026-12-01) ----------
+         Two things only: FRESH zones forming (listed, never an
+         alert) and BROKEN zones (a confirmed close through the
+         zone's far edge — the Pine's own "Absolute" mitigation).
+         Watched on 15m · 30m · 1h · 4h whatever timeframe the
+         chart shows. Hidden in fullscreen (chart only). */
+      .zone-alerts{background:var(--panel);border-bottom:1px solid var(--line);}
+      .za-head{display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer;}
+      .za-title{font-size:12.5px;font-weight:800;letter-spacing:.05em;}
+      .za-count{font-size:12px;font-weight:700;color:var(--ink-soft);}
+      .za-count b.broken{color:var(--red);}
+      .za-count b.fresh{color:var(--green);}
+      .za-head .spacer{flex:1;}
+      .za-toggle{font-size:16px;font-weight:700;color:var(--ink-soft);}
+      .za-banner{display:none;align-items:flex-start;gap:8px;margin:0 12px 10px;padding:9px 10px;background:#fef2f2;border:1px solid #fecaca;border-radius:9px;font-size:13px;font-weight:600;color:#7f1d1d;}
+      .za-warn{font-size:15px;flex:none;}
+      .za-x{margin-left:auto;border:0;background:transparent;font-size:14px;font-weight:700;color:#7f1d1d;padding:0 2px;min-height:0;flex:none;}
+      .za-body{padding:0 12px 10px;}
+      .za-group-title{font-size:11px;font-weight:800;letter-spacing:.05em;color:var(--ink-soft);margin:2px 0 4px;}
+      .za-group-title.broken{color:var(--red);}
+      .za-row{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:12.5px;font-weight:600;border-top:1px solid var(--line);}
+      .za-tf{background:var(--chip);border-radius:6px;padding:2px 7px;font-weight:800;font-size:11.5px;flex:none;}
+      .za-side.demand{color:var(--green);}
+      .za-side.supply{color:var(--red);}
+      .za-range{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap;}
+      .za-q{color:var(--ink-soft);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+      .za-time{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:700;color:var(--ink-soft);white-space:nowrap;flex:none;}
+      .za-row.broken .za-time{color:var(--red);}
+      .za-empty{font-size:12.5px;color:var(--ink-soft);font-weight:600;padding:2px 0 4px;}
+      body.fs .zone-alerts{display:none;}
+      @media (max-width:760px){ .za-q{display:none;} }
+
       /* ---------- indicator toggles ---------- */
       .toggles{background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:6px 10px;flex-wrap:wrap;}
       .toggles .lbl{font-size:12px;font-weight:700;color:var(--ink-soft);margin-right:2px;}
@@ -297,6 +329,20 @@
       <div class="fs-title" id="fsTitle" title="Tap to exit full screen">GOLD BANK INDICATOR</div>
       <div class="mtf" id="mtf"></div>
       <button class="collapse-btn" id="collapseBtn" aria-pressed="false" title="Collapse the top panel (price + indicators) for a bigger chart">⌄</button>
+    </div>
+
+    <div class="zone-alerts" id="zoneAlerts">
+      <div class="za-head" id="zaHead" role="button" title="Zone alerts — broken and fresh zones across 15m · 30m · 1h · 4h">
+        <span class="za-title">ZONE ALERTS</span>
+        <span class="za-count" id="zaCount">Watching 15m · 30m · 1h · 4h</span>
+        <span class="spacer"></span>
+        <span class="za-toggle" id="zaToggle">⌃</span>
+      </div>
+      <div class="za-banner" id="zaBanner"></div>
+      <div class="za-body" id="zaBody">
+        <div class="za-group" id="zaBroken"></div>
+        <div class="za-group" id="zaFresh"></div>
+      </div>
     </div>
 
     <div class="toggles">
@@ -1074,18 +1120,33 @@
        at least 4 of the 5 timeframes agree. */
     function loadMTF(){
       var dirs = [];
-      var pending = MTF_TFS.length;
+      var pending = MTF_TFS.length + 1; // +1: the 30m zone check below
       MTF_TFS.forEach(function(m, idx){
-        fetchJson(WORKER + "/candles?timeframe=" + m.worker + "&limit=200", 15000)
+        var isAlert = ZONE_ALERT_TFS.some(function(z){ return z.worker === m.worker; });
+        fetchJson(WORKER + "/candles?timeframe=" + m.worker + "&limit=" + (isAlert ? 500 : 200), 15000)
           .then(function(raw){
             var cs = parseCandles(raw);
-            dirs[idx] = cs.length >= 30 ? runIndicator(cs, false).itrend : 0;
+            if (cs.length >= 30) {
+              var res = runIndicator(cs, isAlert);
+              dirs[idx] = res.itrend;
+              if (isAlert) diffZones(m, res.zones, cs);
+            } else dirs[idx] = 0;
           })
           .catch(function(){ dirs[idx] = 0; })
           .then(function(){
             if (--pending === 0) renderMTF(dirs);
           });
       });
+      // 30m is not in the trend strip, but it is in the alert set.
+      fetchJson(WORKER + "/candles?timeframe=30m&limit=500", 15000)
+        .then(function(raw){
+          var cs = parseCandles(raw);
+          if (cs.length >= 30) diffZones({ label:"30M", worker:"30m" }, runIndicator(cs, true).zones, cs);
+        })
+        .catch(function(){})
+        .then(function(){
+          if (--pending === 0) renderMTF(dirs);
+        });
     }
     function renderMTF(dirs){
       var html = "", ups = 0, dns = 0;
@@ -1103,6 +1164,104 @@
       $("mtf").innerHTML = html;
       fitTfBar();
     }
+
+    /* ================= zone alerts =================
+       (user, 2026-12-01) Two things, and only these two:
+       - FRESH zones forming — listed, never an alert.
+       - BROKEN zones — a zone whose far edge a CONFIRMED close
+         has traded through (the Pine's own "Absolute" mitigation:
+         demand breaks on a close below its bottom, supply on a
+         close above its top). A red banner pops for each new break
+         and the list keeps it.
+       Watched on 15m · 30m · 1h · 4h, whatever timeframe the
+       chart is showing: a 1h break must be visible while looking
+       at 15m. Runs off the MTF fetch cycle (every 2 min) so it
+       adds no extra load beyond one 30m fetch. BOS/CHoCH
+       rendering is untouched. */
+    var ZONE_ALERT_TFS = [
+      { label:"15M", worker:"15m" }, { label:"30M", worker:"30m" },
+      { label:"1H", worker:"1h" }, { label:"4H", worker:"4h" }
+    ];
+    var zonePrev = {};    // worker -> last seen zones [{side, top, bottom, quality, taps}]
+    var zoneSeeded = {};  // worker -> first sighting seeds silently (no flood of "fresh")
+    var zoneEvents = [];  // newest first, {kind:"broken"|"fresh", tf, side, top, bottom, quality, taps, at}
+    function sameZone(a, b){
+      return a.side === b.side && Math.abs(a.top - b.top) < 0.05 && Math.abs(a.bottom - b.bottom) < 0.05;
+    }
+    function diffZones(m, zones, cs){
+      var prev = zonePrev[m.worker] || [];
+      if (!zoneSeeded[m.worker]) {
+        zonePrev[m.worker] = zones;
+        zoneSeeded[m.worker] = true;
+        return;
+      }
+      // A wick through the zone on the forming bar is not a break:
+      // only the last CONFIRMED close counts.
+      var lc = cs.length > 1 ? cs[cs.length - 2].close : (cs.length ? cs[cs.length - 1].close : null);
+      prev.forEach(function(p){
+        var stillThere = zones.some(function(z){ return sameZone(p, z); });
+        if (!stillThere && lc != null) {
+          var broken = p.side === "demand" ? lc < p.bottom : lc > p.top;
+          if (broken) addZoneEvent("broken", m, p);
+        }
+      });
+      zones.forEach(function(z){
+        var wasThere = prev.some(function(p){ return sameZone(p, z); });
+        if (!wasThere) addZoneEvent("fresh", m, z);
+      });
+      zonePrev[m.worker] = zones;
+    }
+    function addZoneEvent(kind, m, z){
+      zoneEvents.unshift({ kind: kind, tf: m.label, side: z.side, top: z.top, bottom: z.bottom,
+        quality: z.quality, taps: z.taps, at: Date.now() });
+      if (zoneEvents.length > 12) zoneEvents.length = 12;
+      if (kind === "broken") showBreakBanner(zoneEvents[0]);
+      renderZoneAlerts();
+    }
+    function fmtClock(ms){
+      var d = new Date(ms);
+      return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+    }
+    function showBreakBanner(e){
+      var b = $("zaBanner");
+      b.innerHTML = '<span class="za-warn">⚠</span><span><b>ZONE BROKEN</b> — ' + e.tf + ' '
+        + (e.side === "demand" ? "Demand" : "Supply") + ' ' + fmt(e.bottom) + '–' + fmt(e.top)
+        + ' · ' + e.quality + ' · ' + fmtClock(e.at) + ' — '
+        + (e.side === "demand" ? "buy" : "sell") + ' setup invalid</span>'
+        + '<button class="za-x" id="zaX" aria-label="Dismiss">✕</button>';
+      b.style.display = "flex";
+      $("zaX").addEventListener("click", function(ev){ ev.stopPropagation(); b.style.display = "none"; });
+    }
+    function zoneGroupHtml(title, list, isBroken){
+      var h = '<div class="za-group-title' + (isBroken ? ' broken' : '') + '">' + title + '</div>';
+      list.slice(0, 6).forEach(function(e){
+        h += '<div class="za-row' + (isBroken ? ' broken' : '') + '">'
+          + '<span class="za-tf">' + e.tf + '</span>'
+          + '<span class="za-side ' + e.side + '">' + (e.side === "demand" ? "DEMAND" : "SUPPLY") + '</span>'
+          + '<span class="za-range">' + fmt(e.bottom) + ' – ' + fmt(e.top) + '</span>'
+          + '<span class="za-q">' + e.quality + (e.taps ? ' · TAP ' + e.taps : '') + '</span>'
+          + '<span class="za-time">' + (isBroken ? 'BROKEN ' : '') + fmtClock(e.at) + '</span>'
+          + '</div>';
+      });
+      return h;
+    }
+    function renderZoneAlerts(){
+      var broken = zoneEvents.filter(function(e){ return e.kind === "broken"; });
+      var fresh = zoneEvents.filter(function(e){ return e.kind === "fresh"; });
+      $("zaCount").innerHTML = (broken.length || fresh.length)
+        ? '<b class="broken">' + broken.length + ' broken</b> · <b class="fresh">' + fresh.length + ' fresh</b>'
+        : 'Watching 15m · 30m · 1h · 4h';
+      $("zaBroken").innerHTML = broken.length ? zoneGroupHtml("BROKEN — SETUP INVALID", broken, true) : "";
+      $("zaFresh").innerHTML = fresh.length ? zoneGroupHtml("FRESH ZONES", fresh, false)
+        : '<div class="za-empty">No broken or fresh zones yet — watching 15m · 30m · 1h · 4h.</div>';
+    }
+    $("zaHead").addEventListener("click", function(){
+      var body = $("zaBody");
+      var hidden = body.style.display === "none";
+      body.style.display = hidden ? "" : "none";
+      $("zaToggle").textContent = hidden ? "⌃" : "⌄";
+    });
+    renderZoneAlerts();
 
     /* ================= candle countdown ================= */
     function tickCountdown(){
