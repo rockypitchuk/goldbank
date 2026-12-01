@@ -1054,7 +1054,7 @@
         html += '<span class="mtf-chip ' + cls + '">' + m.label + ' <span class="arr">' + arr + "</span></span>";
       });
       var overall = ups >= 4 ? 1 : dns >= 4 ? -1 : 0;
-      var oVal = overall === 1 ? "BUY" : overall === -1 ? "SELL" : "FLAT";
+      var oVal = overall === 1 ? "BUY" : overall === -1 ? "SELL" : "BUY/SELL";
       var oCls = overall === 1 ? "up" : overall === -1 ? "down" : "flat";
       html += '<span class="mtf-chip overall ' + oCls + '"><span class="ow">OVERALL&nbsp;</span>' + oVal + "</span>";
       $("mtf").innerHTML = html;
