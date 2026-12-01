@@ -228,6 +228,25 @@
         body.fs .tf-btn{padding:0 7px;min-width:2rem;height:34px;min-height:34px;}
         body.fs .tf-menu-btn{width:34px;height:34px;min-height:34px;}
       }
+      /* Normal view on a phone: decluttered (user, 2026-12-01 — the
+         top was "too busy"). The symbol subtitle no longer wraps
+         onto a second line, the trend strip shows only the OVERALL
+         chip (the per-timeframe chips were crowding the bar and
+         clipping off the right edge), and the indicator toggles
+         shrink to one small row. There is no footer any more. */
+      @media (max-width:760px){
+        header{padding:8px 12px 10px;}
+        .sym{font-size:14px;white-space:nowrap;}
+        .sym span{display:none;}
+        .icon-btn{height:32px;min-height:32px;padding:0 10px;font-size:12.5px;}
+        .card{margin-top:6px;}
+        .range{margin-top:8px;}
+        .mtf-chip:not(.overall){display:none;}
+        .toggles{flex-wrap:nowrap;gap:6px;padding:6px 10px;overflow:hidden;}
+        .toggles .lbl{display:none;}
+        .tog{font-size:11.5px;padding:0 10px;height:30px;min-height:30px;gap:6px;white-space:nowrap;}
+        .tog::before{width:7px;height:7px;}
+      }
     </style>
   </head>
   <body>
@@ -275,11 +294,6 @@
       <div id="paused">MARKET PAUSED</div>
       <div id="empty">Loading candles…</div>
     </div>
-
-    <footer>
-      <span>Feed: XAUUSD via Tickwire, proxied by your Cloudflare Worker — no API key in this page. Zone volumes are this feed's MT5 tick volume; TradingView's feed counts ticks differently, so zone volume and % differ there.</span>
-      <span id="footTime"></span>
-    </footer>
 
     <script>
     "use strict";
@@ -497,7 +511,6 @@
           setStatus(state.paused ? "paused" : "live", state.paused ? "Market paused" : "Live");
           updatePriceCard();
           updateLastCandle(mid);
-          $("footTime").textContent = "Quote " + new Date().toLocaleTimeString("en-GB");
         })
         .catch(function(err){
           quoteBackoffUntil = Date.now() + (err && err.rateLimited
