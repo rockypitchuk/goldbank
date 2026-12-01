@@ -115,7 +115,10 @@
       .mtf-chip.overall.down{background:var(--red);}
       /* Narrow screens: the full "OVERALL BUY/SELL" chip was clipped,
          leaving "OVERALL" with the value cut off. Drop the word and
-         show just BUY / SELL (colour unchanged) so the signal fits. */
+         show just BUY / SELL (colour unchanged) so the signal fits.
+         In fullscreen the per-timeframe chips are hidden and only
+         the OVERALL chip remains (see the body.fs rules below); the
+         normal view keeps the full strip. */
       @media (max-width:760px){ .mtf-chip.overall .ow{display:none;} }
 
       /* ---------- indicator toggles ---------- */
@@ -179,10 +182,15 @@
         background:var(--panel);border-top:1px solid var(--line);padding:6px 14px;
         font-size:11.5px;color:var(--ink-soft);display:flex;gap:8px;align-items:center;flex-wrap:wrap;
       }
-      /* ---------- fullscreen: chart + timeframe bar (with the MTF trend
-         strip on its right) only; header, toggles and footer disappear.
-         Exiting fullscreen removes .fs and restores the normal layout. */
+      /* ---------- fullscreen: chart + timeframe bar only; header,
+         toggles and footer disappear, and in the trend strip only
+         the per-timeframe chips are hidden — the single OVERALL
+         BUY/SELL chip stays on the right of the bar, beside the
+         timeframe buttons and the GOLD BANK INDICATOR title.
+         Exiting fullscreen removes .fs and restores the normal
+         layout, full trend strip included. */
       body.fs header, body.fs .toggles, body.fs footer{display:none;}
+      body.fs .mtf-chip:not(.overall){display:none;}
       body.fs{background:#fff;}
       @media (max-width:560px){
         .price{font-size:28px;}
@@ -1067,6 +1075,7 @@
       document.querySelectorAll(".tf-btn, .tf-menu button").forEach(function(b){
         b.classList.toggle("active", b.dataset.tf === tf.id);
       });
+      fitTfBar();
       $("empty").textContent = "Loading candles…"; $("empty").style.display = "flex";
       if (candleRetryTimer) { clearTimeout(candleRetryTimer); candleRetryTimer = null; }
       candleRetryDelay = 5000;
@@ -1080,9 +1089,28 @@
       // GOLD BANK INDICATOR title, which now sits in normal flow and
       // is always shown. The active timeframe's button is never hidden,
       // so the left group is always complete and unclipped.
+      // Fullscreen-on-a-phone rule (fullscreen + narrow bar, 760px
+      // breakpoint): exactly THREE timeframe buttons stay in the
+      // bar — the first three, with the active timeframe swapped
+      // into the third slot when it sits further along — and every
+      // other timeframe is reachable only via the ⋯ overflow menu.
+      // The normal (non-fullscreen) view is unaffected: it uses the
+      // width-based fitting below, exactly as before.
       var bar = $("tfbar"), mtf = $("mtf");
       var btns = tfBtnsBox.children;
       for (var i = 0; i < btns.length; i++) btns[i].style.display = "";
+      if (document.body.classList.contains("fs") && bar.clientWidth <= 760) {
+        var activeIdx = -1;
+        for (var a = 0; a < btns.length; a++) {
+          if (btns[a].dataset.tf === state.tf.id) { activeIdx = a; break; }
+        }
+        var show = { 0: 1, 1: 1, 2: 1 };
+        if (activeIdx > 2) { delete show[2]; show[activeIdx] = 1; }
+        for (var n = 0; n < btns.length; n++) {
+          if (!show[n]) btns[n].style.display = "none";
+        }
+        return;
+      }
       var title = document.querySelector(".fs-title");
       var titleW = (document.body.classList.contains("fs") && title) ? title.offsetWidth + 10 : 0;
       var menuW = $("tfMenuBtn").offsetWidth + 8;
@@ -1103,8 +1131,9 @@
        There is deliberately no collapse control: the gold price is
        never hidden. Full screen uses the standard Fullscreen API; in
        fullscreen the .fs rules leave only the chart and the timeframe
-       bar (timeframe buttons + the MTF trend strip with OVERALL) on
-       screen, and exiting fullscreen restores the normal layout. */
+       bar (timeframe buttons + GOLD BANK INDICATOR title + the single
+       OVERALL BUY/SELL chip; the per-timeframe trend chips are hidden)
+       on screen, and exiting fullscreen restores the normal layout. */
     function bindToggle(id, key){
       $(id).addEventListener("click", function(){
         state[key] = !state[key];
