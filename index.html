@@ -432,6 +432,7 @@
        within the timeout, failures surface as a message, and retries
        back off (honouring Retry-After) instead of hammering. */
     var candleSeq = 0, candleRetryTimer = null, candleRetryDelay = 5000;
+    var loadedTfId = null;   // timeframe the on-screen candles belong to
     function fetchJson(url, timeoutMs){
       var ctrl = ("AbortController" in window) ? new AbortController() : null;
       var to = setTimeout(function(){ if (ctrl) ctrl.abort(); }, timeoutMs || 15000);
@@ -480,7 +481,21 @@
           }
           state.candles = cs;
           if (series) series.setData(cs.map(function(c){ return { time:c.time, open:c.open, high:c.high, low:c.low, close:c.close }; }));
-          if (chart && prevRange && cs.length) {
+          // A timeframe SWITCH resets the zoom (user, 2026-12-01:
+          // the old code restored the previous TIME span on the new
+          // timeframe, so a zoomed-in 1m view turned into a couple of
+          // giant candles on 1h, worse with every step up). A switch
+          // — and the first load — lands on a standard view: the
+          // last 120 bars plus a small right-hand gap. Only the
+          // periodic reload of the SAME timeframe preserves the
+          // reader's view, below.
+          var isSwitch = loadedTfId !== tf.id;
+          loadedTfId = tf.id;
+          if (chart && isSwitch && cs.length) {
+            try {
+              chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, cs.length - 120), to: cs.length + 4 });
+            } catch(e){}
+          } else if (chart && prevRange && cs.length) {
             try {
               if (liveEdge) {
                 // Was watching the latest candle: keep the same span,
