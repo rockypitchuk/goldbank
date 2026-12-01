@@ -71,14 +71,15 @@
       /* ---------- timeframe bar + MTF strip ---------- */
       .tfbar{
         background:var(--panel);border-bottom:1px solid var(--line);
-        display:flex;align-items:center;gap:4px;padding:6px 10px;position:relative;flex-wrap:nowrap;
+        display:flex;align-items:center;gap:8px;padding:8px 12px;position:relative;flex-wrap:nowrap;
       }
       .tf-btn{
         border:1px solid transparent;background:transparent;color:var(--ink-soft);
-        font-weight:700;font-size:13px;border-radius:7px;padding:0 10px;min-width:2.5rem;
+        font-weight:700;font-size:13.5px;border-radius:9px;padding:0 12px;min-width:2.6rem;
+        height:38px;min-height:38px;display:inline-flex;align-items:center;justify-content:center;line-height:1;
       }
       .tf-btn.active{background:var(--ink);color:#fff;}
-      .tf-menu-btn{border:1px solid var(--line);background:var(--panel);border-radius:7px;width:2.25rem;font-weight:700;color:var(--ink-soft);flex:none;}
+      .tf-menu-btn{border:1px solid var(--line);background:var(--panel);border-radius:9px;width:38px;height:38px;min-height:38px;font-weight:700;font-size:16px;color:var(--ink-soft);flex:none;display:inline-flex;align-items:center;justify-content:center;line-height:1;}
       .tf-menu{
         position:absolute;top:calc(100% + 4px);left:10px;z-index:40;background:#fff;border:1px solid var(--line);
         border-radius:10px;box-shadow:0 10px 28px rgba(20,32,46,.18);padding:6px;display:none;min-width:150px;
@@ -86,8 +87,8 @@
       .tf-menu.open{display:block;}
       .tf-menu button{display:flex;width:100%;align-items:center;justify-content:space-between;border:0;background:transparent;border-radius:6px;padding:0 10px;font-weight:600;font-size:13px;color:var(--ink);}
       .tf-menu button.active{background:var(--chip);}
-      .mtf{display:flex;align-items:center;gap:4px;margin-left:auto;flex:none;overflow:hidden;}
-      #tfBtns{flex:0 1 auto;min-width:0;}
+      .mtf{display:flex;align-items:center;gap:6px;flex:none;overflow:hidden;}
+      #tfBtns{flex:none;display:flex;gap:6px;align-items:center;overflow:hidden;}
       /* In fullscreen the timeframe group never flex-shrinks: with the
          fixed fitTfBar() tiers the row always fits, and if some
          unforeseen width shortage ever appeared, the title (the one
@@ -99,21 +100,21 @@
          (right) — never absolutely positioned, so it can never overlap
          the chips. It is set in Oswald, a condensed face, so it stays
          narrow enough to fit on a phone in fullscreen; it is never
-         hidden. Auto margins on both the title and the trend strip
-         split the spare space evenly, which keeps the title centred
-         in the gap. fitTfBar() picks how many timeframe buttons show
+         hidden. The title takes the free space between the timeframe
+         group (left) and the trend strip (right) with its text
+         centred, so the row reads as three tidy groups. fitTfBar() picks how many timeframe buttons show
          from the bar width alone (fixed tiers), never from the
          title's measured width; the title is the one element allowed
          to shrink if room ever runs out. */
       .fs-title{display:none;}
       body.fs .fs-title{
-        display:block;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;margin-left:auto;
+        display:block;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:center;
         font-family:"Oswald","Arial Narrow","Helvetica Neue Condensed",sans-serif;
-        font-size:15px;font-weight:700;letter-spacing:.05em;color:#000;white-space:nowrap;
+        font-size:16px;font-weight:700;letter-spacing:.06em;color:#000;white-space:nowrap;line-height:1;
       }
       .mtf-chip{
-        display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;
-        background:var(--chip);border-radius:6px;padding:4px 7px;white-space:nowrap;font-variant-numeric:tabular-nums;
+        display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:11.5px;font-weight:700;
+        background:var(--chip);border-radius:999px;padding:0 10px;height:38px;min-height:38px;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1;
       }
       .mtf-chip .arr{font-size:10px;}
       .mtf-chip.up{color:var(--green);}
@@ -122,6 +123,7 @@
       .mtf-chip.overall{background:var(--ink);color:#fff;}
       .mtf-chip.overall.up{background:var(--green);}
       .mtf-chip.overall.down{background:var(--red);}
+      .mtf-chip.overall.flat{background:var(--chip);color:var(--ink-soft);}
       /* Narrow screens: the full "OVERALL BUY/SELL" chip was clipped,
          leaving "OVERALL" with the value cut off. Drop the word and
          show just BUY / SELL (colour unchanged) so the signal fits.
@@ -203,19 +205,19 @@
       body.fs{background:#fff;}
       @media (max-width:560px){
         .price{font-size:28px;}
-        .mtf-chip{padding:4px 5px;font-size:10.5px;}
-        .tf-btn{padding:0 7px;min-width:2.2rem;font-size:12.5px;}
+        .mtf-chip{padding:0 8px;font-size:11px;}
+        .tf-btn{padding:0 9px;min-width:2.3rem;font-size:13px;}
       }
-      /* Phone in fullscreen: everything on the bar shrinks a step so
-         timeframes + condensed title + trend chips share one row with
-         no overlap and nothing clipped. */
+      /* Phone in fullscreen: one clean row — every control the same
+         34px height, even 6px gaps, title centred in the space left
+         between the timeframe group and the OVERALL chip. */
       @media (max-width:560px){
-        body.fs .tfbar{gap:3px;padding:6px 6px;}
-        body.fs .fs-title{font-size:12.5px;letter-spacing:.04em;}
-        body.fs .mtf{gap:3px;}
-        body.fs .mtf-chip{padding:3px 4px;font-size:10px;gap:3px;}
-        body.fs .tf-btn{padding:0 5px;min-width:2rem;}
-        body.fs .tf-menu-btn{width:2rem;}
+        body.fs .tfbar{gap:6px;padding:8px 10px;}
+        body.fs .fs-title{font-size:12.5px;letter-spacing:.05em;}
+        body.fs .mtf{gap:6px;}
+        body.fs .mtf-chip{padding:0 8px;font-size:11px;height:34px;min-height:34px;}
+        body.fs .tf-btn{padding:0 7px;min-width:2rem;height:34px;min-height:34px;}
+        body.fs .tf-menu-btn{width:34px;height:34px;min-height:34px;}
       }
     </style>
   </head>
@@ -240,7 +242,7 @@
     </header>
 
     <div class="tfbar" id="tfbar">
-      <div id="tfBtns" style="display:flex;gap:4px;align-items:center;overflow:hidden;"></div>
+      <div id="tfBtns" style="display:flex;gap:6px;align-items:center;overflow:hidden;"></div>
       <button class="tf-menu-btn" id="tfMenuBtn" aria-label="All timeframes" aria-haspopup="true">⋯</button>
       <div class="tf-menu" id="tfMenu" role="menu"></div>
       <div class="fs-title" aria-hidden="true">GOLD BANK INDICATOR</div>
@@ -1028,8 +1030,8 @@
         html += '<span class="mtf-chip ' + cls + '">' + m.label + ' <span class="arr">' + arr + "</span></span>";
       });
       var overall = ups >= 4 ? 1 : dns >= 4 ? -1 : 0;
-      var oVal = overall === 1 ? "BUY" : overall === -1 ? "SELL" : "—";
-      var oCls = overall === 1 ? "up" : overall === -1 ? "down" : "";
+      var oVal = overall === 1 ? "BUY" : overall === -1 ? "SELL" : "FLAT";
+      var oCls = overall === 1 ? "up" : overall === -1 ? "down" : "flat";
       html += '<span class="mtf-chip overall ' + oCls + '"><span class="ow">OVERALL&nbsp;</span>' + oVal + "</span>";
       $("mtf").innerHTML = html;
       fitTfBar();
