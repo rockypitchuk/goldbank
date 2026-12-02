@@ -226,6 +226,12 @@
          back restores the alerts warm. */
       body.vwap .tog{display:none;}
       body.vwap .zone-alerts{display:none;}
+      /* VWAP mode runs on 5m only (2026-12-02): the strategy's lines
+         and signals are 5m data — on any other timeframe they draw as
+         flat stubs disconnected from the candles. Other timeframe
+         buttons are dimmed; setTF() also refuses the switch. */
+      body.vwap .tf-btn:not(.active),
+      body.vwap .tf-menu button:not(.active){ opacity:.35; }
 
       /* ---------- chart ---------- */
       #chart-wrap{position:relative;flex:1;min-height:0;background:#fff;}
@@ -1278,7 +1284,12 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
         vwapSeriesVWAP.applyOptions({ visible: mode === "vwap" });
         vwapSeriesEMA.applyOptions({ visible: mode === "vwap" });
       }
-      if (mode === "vwap") { loadVwapData(); renderVwapStrip(); }
+      if (mode === "vwap") {
+        if (!state.tf || state.tf.id !== "5m"){
+          TFS.forEach(function(t){ if (t.id === "5m") setTF(t); });
+        }
+        loadVwapData(); renderVwapStrip();
+      }
       else {
         if (lastMtfDirs) renderMTF(lastMtfDirs);
         loadMTF();
@@ -1816,6 +1827,10 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
     document.addEventListener("click", function(e){ if (!tfMenu.contains(e.target)) tfMenu.classList.remove("open"); });
 
     function setTF(tf){
+      // VWAP mode runs on 5m only (2026-12-02): the strategy's lines
+      // and signals are 5m data — switching timeframe would draw them
+      // as flat stubs disconnected from the candles.
+      if (state.indicator === "vwap" && tf.id !== "5m") return;
       state.tf = tf;
       document.querySelectorAll(".tf-btn, .tf-menu button").forEach(function(b){
         b.classList.toggle("active", b.dataset.tf === tf.id);
