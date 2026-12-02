@@ -260,6 +260,20 @@
         font-size:12px;font-weight:600;color:var(--ink-soft);font-variant-numeric:tabular-nums;
         background:rgba(255,255,255,.75);padding:2px 6px;border-radius:5px;display:none;
       }
+      /* VWAP legend (DEV 2026-12-02): which line is which, top-left of
+         the chart, VWAP mode only. The crosshair OHLC readout drops
+         below it in VWAP mode so they never overlap. */
+      #vwapLegend{
+        position:absolute;left:10px;top:8px;z-index:6;pointer-events:none;
+        display:none;gap:6px;font:var(--label-font);
+      }
+      body.vwap #vwapLegend{display:flex;}
+      body.vwap #ohlc{top:34px;}
+      #vwapLegend .lg{
+        display:inline-flex;align-items:center;gap:5px;
+        background:rgba(255,255,255,.8);padding:2px 6px;border-radius:5px;
+      }
+      #vwapLegend i{display:inline-block;width:14px;height:3px;border-radius:2px;}
       #countdown{
         position:absolute;top:6px;right:4px;z-index:7;pointer-events:none;
         min-width:60px;text-align:center;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;
@@ -390,6 +404,7 @@
       <div id="chart"></div>
       <div id="overlay"></div>
       <div id="ohlc"></div>
+      <div id="vwapLegend"><span class="lg"><i style="background:#9333ea"></i>Daily VWAP</span><span class="lg"><i style="background:#0891b2"></i>5m EMA50</span></div>
       <div id="countdown"></div>
       <div id="paused">MARKET PAUSED</div>
       <div id="empty">Loading candles…</div>
