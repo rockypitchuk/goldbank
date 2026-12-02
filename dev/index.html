@@ -34,6 +34,7 @@
       }
       *{box-sizing:border-box;}
       html,body{height:100%;}
+      html{overflow-x:hidden;}
       body{
         margin:0;background:var(--page);color:var(--ink);
         font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
@@ -158,7 +159,7 @@
          In fullscreen the per-timeframe chips are hidden and only
          the OVERALL chip remains (see the body.fs rules below); the
          normal view keeps the full strip. */
-      @media (max-width:760px){ .mtf-chip.overall .ow{display:none;} }
+      @media (max-width:760px){ .mtf-chip.overall .ow{display:none;} .vb-lbl,.vb-armed{display:none;} }
 
       /* ---------- zone alerts (user, 2026-12-01) ----------
          Two things only: FRESH zones forming (listed, never an
@@ -1265,10 +1266,8 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
       var b = vwapBias;
       var txt = b === "long" ? "LONG" : b === "short" ? "SHORT" : "NONE";
       var cls = b === "long" ? "up" : b === "short" ? "down" : "flat";
-      var armedTxt = vwapArmed
-        ? " · ARMED " + vwapArmed.side.toUpperCase() + " " + vwapArmed.lineName : "";
-      $("mtf").innerHTML = '<span class="mtf-chip overall ' + cls + '">VWAP BIAS: '
-        + txt + armedTxt + "</span>";
+      $("mtf").innerHTML = '<span class="mtf-chip overall ' + cls + '"><span class="vb-lbl">VWAP BIAS: </span>'
+        + txt + (vwapArmed ? '<span class="vb-armed"> · ARMED ' + vwapArmed.side.toUpperCase() + " " + vwapArmed.lineName + "</span>" : "") + "</span>";
     }
     /* The switch itself. Gold Bank mode restores the MTF strip and
        the zone-alerts panel; VWAP mode hides them and shows the
@@ -1490,7 +1489,9 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
           t.style.display = "";
           if (t._col !== color) { t._col = color; t.style.color = color; }
           if (t.textContent !== label) t.textContent = label;
-          vtags.push({ el: t, x: x, y: y });
+          var tag = { el: t, x: x, y: y };
+          vtags.push(tag);
+          return tag;
         }
         var sigs = vwapSignals.slice(-8);
         sigs.forEach(function(sg, i){
