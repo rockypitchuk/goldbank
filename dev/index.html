@@ -211,6 +211,21 @@
       .tog[aria-pressed="true"]{color:var(--ink);border-color:var(--ink);}
       .tog[aria-pressed="true"]::before{background:#16a34a;}
       .toggles .spacer{flex:1;}
+      /* ---------- indicator switcher (DEV, 2026-12-02) ----------
+         Same chart, two overlays: Gold Bank (the Pine port) or the
+         VWAP Pullback (strategy C-nobreak-70pct). The dropdown lives
+         with the indicator controls; Gold Bank is the default. */
+      .ind-select{
+        border:1px solid var(--line);background:var(--panel);border-radius:999px;
+        padding:0 10px;font-size:12.5px;font-weight:700;color:var(--ink);
+        height:38px;min-height:38px;flex:none;
+      }
+      /* VWAP mode: the Gold Bank toggles and the zone-alerts panel
+         are Gold Bank things — hidden while the VWAP overlay is on.
+         The zone-break timer keeps running underneath, so switching
+         back restores the alerts warm. */
+      body.vwap .tog{display:none;}
+      body.vwap .zone-alerts{display:none;}
 
       /* ---------- chart ---------- */
       #chart-wrap{position:relative;flex:1;min-height:0;background:#fff;}
@@ -303,9 +318,11 @@
         .card{margin-top:6px;}
         .range{margin-top:8px;}
         .mtf-chip:not(.overall){display:none;}
-        .toggles{flex-wrap:nowrap;gap:6px;padding:6px 10px;overflow:hidden;}
+        .toggles{flex-wrap:nowrap;gap:6px;padding:6px 10px;overflow-x:auto;scrollbar-width:none;}
+        .toggles::-webkit-scrollbar{display:none;}
         .toggles .lbl{display:none;}
         .tog{font-size:11.5px;padding:0 10px;height:30px;min-height:30px;gap:6px;white-space:nowrap;}
+        .ind-select{height:30px;min-height:30px;font-size:11.5px;padding:0 8px;}
         .tog::before{width:7px;height:7px;}
       }
     </style>
@@ -360,6 +377,10 @@
 
     <div class="toggles">
       <span class="lbl">Indicator</span>
+      <select id="indSelect" class="ind-select" title="Indicator overlay — Gold Bank or VWAP Pullback">
+        <option value="goldbank">Gold Bank</option>
+        <option value="vwap">VWAP Pullback</option>
+      </select>
       <button class="tog" id="togZones" aria-pressed="true">Supply / Demand zones</button>
       <button class="tog" id="togStruct" aria-pressed="false">BOS / CHoCH</button>
       <button class="tog" id="togFvg" aria-pressed="false">FVG</button>
@@ -396,6 +417,7 @@
 
     var state = {
       tf: TFS[4],               // 1h default
+      indicator: "goldbank",    // overlay: "goldbank" | "vwap" (DEV switcher)
       candles: [],              // {time(sec), open, high, low, close, volume}
       zones: [],                // supply/demand order blocks
       fvgs: [],
@@ -605,6 +627,7 @@
           setStatus(state.paused ? "paused" : "live", state.paused ? "Market paused" : "Live");
           updatePriceCard();
           updateLastCandle(mid);
+          if (state.indicator === "vwap") updateVwapLive(mid);
           checkProximity(mid); // Batch 2026-12-02 item 2: "about to touch" heads-up
         })
         .catch(function(err){
@@ -942,6 +965,182 @@
       };
     }
 
+/* VWAP PULLBACK core — pure functions, no DOM.
+   Strategy C-nobreak-70pct from the top-3 backtest, ported 1:1 from
+   strategy_c in /tmp/backtest_top3.py with C_ASIA_BREAK off.
+   This exact text is inlined into the dev chart page; the Node test
+   (/tmp/verify_vwap.js) runs THIS file against the backtest data, so
+   what is tested is what ships.
+   Bars: {time (epoch sec), open, high, low, close, volume}.
+   1H bars: {time (hour floor), open, high, low, close, volume}. */
+
+function aggregate1h(bars){
+  var out = [], cur = null;
+  for (var i = 0; i < bars.length; i++){
+    var b = bars[i];
+    var key = b.time - (b.time % 3600);
+    if (!cur || cur.time !== key){
+      cur = { time:key, open:b.open, high:b.high, low:b.low, close:b.close, volume:b.volume };
+      out.push(cur);
+    } else {
+      if (b.high > cur.high) cur.high = b.high;
+      if (b.low < cur.low) cur.low = b.low;
+      cur.close = b.close; cur.volume += b.volume;
+    }
+  }
+  return out;
+}
+
+function emaInto(vals, period){
+  var k = 2 / (period + 1), out = [], e = null;
+  for (var i = 0; i < vals.length; i++){
+    e = (e === null) ? vals[i] : vals[i] * k + e * (1 - k);
+    out.push(e);
+  }
+  return out;
+}
+
+/* Per-5m-bar indicators, mirroring add_indicators() in backtest_top3.py:
+   daily VWAP (reset 00:00 UTC, typical price x tickVolume), 5m EMA50
+   (k=2/51, seeded on the first close), ATR(14) as the SIMPLE mean of
+   the last 14 true ranges (not Wilder smoothing). Mutates bars in place. */
+function addVwapIndicators(bars){
+  var pv = 0, sv = 0, dayKey = null, ema50 = null, k50 = 2 / 51, trs = [];
+  for (var i = 0; i < bars.length; i++){
+    var b = bars[i];
+    var d = new Date(b.time * 1000);
+    var dk = d.getUTCFullYear() + "-" + d.getUTCMonth() + "-" + d.getUTCDate();
+    if (dk !== dayKey){ dayKey = dk; pv = 0; sv = 0; }
+    var typ = (b.high + b.low + b.close) / 3;
+    pv += typ * b.volume; sv += b.volume;
+    b.vwap = sv > 0 ? pv / sv : b.close;
+    ema50 = (ema50 === null) ? b.close : b.close * k50 + ema50 * (1 - k50);
+    b.ema50 = ema50;
+    var tr;
+    if (i === 0) tr = b.high - b.low;
+    else {
+      var pc = bars[i - 1].close;
+      tr = Math.max(b.high - b.low, Math.abs(b.high - pc), Math.abs(b.low - pc));
+    }
+    trs.push(tr);
+    var n = Math.min(trs.length, 14), s = 0;
+    for (var j = trs.length - n; j < trs.length; j++) s += trs[j];
+    b.atr = s / n;
+  }
+  return bars;
+}
+
+var VWAP_SPREAD = 0.30;
+var VWAP_NEWS = [[13 * 60, 14 * 60], [14 * 60 + 30, 15 * 60 + 30]]; // UTC weekdays
+
+function vwapInNews(tSec){
+  var d = new Date(tSec * 1000);
+  var dow = d.getUTCDay();
+  if (dow === 0 || dow === 6) return false;
+  var mins = d.getUTCHours() * 60 + d.getUTCMinutes();
+  for (var w = 0; w < VWAP_NEWS.length; w++)
+    if (mins >= VWAP_NEWS[w][0] && mins < VWAP_NEWS[w][1]) return true;
+  return false;
+}
+
+/* Signal detection, mirroring strategy_c (nobreak) exactly:
+   - bias from the last 1H bar (the FORMING bar included — i.e. the 1H
+     bar containing the current 5m bar; its close is the latest 5m
+     close), vs its 200 EMA and vs the current 5m bar's VWAP.
+   - bias is evaluated for every bar (for the live bias display); the
+     signal logic only acts inside the London / NY windows, as in the
+     backtest.
+   - arming on a pullback touch (line value frozen at arming time),
+     confirmation within 6 bars (close back across the line + body
+     bigger than the average body of the prior 10 bars), entry at the
+     next bar's open +/- $0.30 spread, stop = max(swing distance,
+     1.5 x ATR), target 0.6R, risk $3-$30, news windows, 1 signal per
+     session, max 2 per day.
+   - the backtest's "daily stop after 2 consecutive losses" never
+     triggered in either run (signals == trades), so it is not applied
+     here; the raw signal list is returned.
+   t0/t1 are epoch seconds bounding the test window (page use: 0/Inf). */
+function computeVwapSignals(bars5, bars1h, t0, t1){
+  var ema200 = emaInto(bars1h.map(function(b){ return b.close; }), 200);
+  var signals = [], armed = null, bias = null;
+  var h1i = -1;
+  for (var i = 0; i < bars5.length; i++){
+    var b = bars5[i];
+    while (h1i + 1 < bars1h.length && bars1h[h1i + 1].time <= b.time) h1i++;
+    var hb = h1i >= 0 ? bars1h[h1i] : null;
+    bias = null;
+    if (hb){
+      var e200 = ema200[h1i];
+      if (hb.close > e200 && hb.close > b.vwap) bias = "long";
+      else if (hb.close < e200 && hb.close < b.vwap) bias = "short";
+    }
+    if (b.time < t0 || b.time >= t1) continue;
+    var d = new Date(b.time * 1000);
+    var hh = d.getUTCHours(), mm = d.getUTCMinutes();
+    var sess = null;
+    if (hh >= 7 && (hh < 12 || (hh === 12 && mm < 30))) sess = "LON";
+    else if (hh >= 13 && hh < 16) sess = "NY";
+    else { armed = null; continue; }
+    if (bias === null) { armed = null; continue; }
+    var dayKey = d.getUTCFullYear() + "-" + (d.getUTCMonth() + 1) + "-" + d.getUTCDate();
+    var sessKey = dayKey + "|" + sess;
+    var taken = false;
+    for (var s = 0; s < signals.length; s++)
+      if (signals[s].sessKey === sessKey){ taken = true; break; }
+    if (taken) continue;
+    if (armed === null){
+      if (bias === "long" && (b.low <= b.vwap || b.low <= b.ema50)){
+        var isV = b.low <= b.vwap;
+        armed = { side:"long", line: isV ? b.vwap : b.ema50, lineName: isV ? "VWAP" : "EMA50",
+                  extreme: b.low, expiry: i + 6, sessKey: sessKey };
+      } else if (bias === "short" && (b.high >= b.vwap || b.high >= b.ema50)){
+        var isV2 = b.high >= b.vwap;
+        armed = { side:"short", line: isV2 ? b.vwap : b.ema50, lineName: isV2 ? "VWAP" : "EMA50",
+                  extreme: b.high, expiry: i + 6, sessKey: sessKey };
+      }
+      continue;
+    }
+    if (armed.sessKey !== sessKey || i > armed.expiry){ armed = null; continue; }
+    if (armed.side === "long") armed.extreme = Math.min(armed.extreme, b.low);
+    else armed.extreme = Math.max(armed.extreme, b.high);
+    var bodies = 0, nb = 0;
+    for (var j = Math.max(0, i - 10); j < i; j++){ bodies += Math.abs(bars5[j].close - bars5[j].open); nb++; }
+    var avgBody = nb ? bodies / nb : 0;
+    var body = Math.abs(b.close - b.open);
+    if (armed.side === "long" && b.close > armed.line && body > avgBody && i + 1 < bars5.length){
+      var eb = bars5[i + 1];
+      var entry = eb.open + VWAP_SPREAD;
+      var risk = Math.max(entry - armed.extreme, 1.5 * b.atr);
+      var stop = entry - risk;
+      if (vwapInNews(eb.time) || risk < 3 || risk > 30){ armed = null; continue; }
+      signals.push({ entryIdx: i + 1, entryTime: eb.time, side: "long", entry: entry,
+                     stop: stop, target: entry + 0.6 * risk, risk: risk,
+                     lineName: armed.lineName, sess: sess, sessKey: sessKey });
+      armed = null;
+    } else if (armed.side === "short" && b.close < armed.line && body > avgBody && i + 1 < bars5.length){
+      var eb2 = bars5[i + 1];
+      var entry2 = eb2.open - VWAP_SPREAD;
+      var risk2 = Math.max(armed.extreme - entry2, 1.5 * b.atr);
+      var stop2 = entry2 + risk2;
+      if (vwapInNews(eb2.time) || risk2 < 3 || risk2 > 30){ armed = null; continue; }
+      signals.push({ entryIdx: i + 1, entryTime: eb2.time, side: "short", entry: entry2,
+                     stop: stop2, target: entry2 - 0.6 * risk2, risk: risk2,
+                     lineName: armed.lineName, sess: sess, sessKey: sessKey });
+      armed = null;
+    }
+  }
+  var out = [], perD = {};
+  for (var k = 0; k < signals.length; k++){
+    var dk2 = new Date(signals[k].entryTime * 1000);
+    var key = dk2.getUTCFullYear() + "-" + (dk2.getUTCMonth() + 1) + "-" + dk2.getUTCDate();
+    perD[key] = perD[key] || 0;
+    if (perD[key] >= 2) continue;
+    perD[key]++;
+    out.push(signals[k]);
+  }
+  return { signals: out, bias: bias, armed: armed };
+}
+
     function computeIndicators(){
       var cs = state.candles;
       state.zones = []; state.fvgs = []; state.events = [];
@@ -952,6 +1151,127 @@
       state.events = res.events.filter(function(e){ return e.drawn; }).slice(-14)
         .map(function(e){ return { dir: e.dir, type: e.type, level: e.price, t1: e.t1, t2: e.t2 }; });
     }
+
+    /* ================= VWAP PULLBACK overlay (DEV, 2026-12-02) ============
+       Strategy C-nobreak-70pct from the top-3 backtest — the pure
+       maths lives in the block above (verified in Node against the
+       Python backtest: all 64 trades over Sep 2 - Dec 2 reproduced
+       exactly). What follows is page wiring only: fetching the 5m +
+       1h candles this overlay needs, the VWAP/EMA50 line series, the
+       signal markers, the H1 bias chip and the mode switch.
+       The 1h fetch exists because 1000 5m bars only cover ~3.5 days
+       — too short to seed a 200 EMA. The 1h candles are the same feed,
+       so the bias matches the backtest's; the forming 1H bar's close
+       is the latest 5m close, exactly as the backtest defines it. */
+    var vwap5m = [], vwap1h = [];
+    var vwapSignals = [], vwapBias = null, vwapArmed = null;
+    var vwapSeriesVWAP = null, vwapSeriesEMA = null;
+
+    function ensureVwapSeries(){
+      if (vwapSeriesVWAP || !chart) return;
+      vwapSeriesVWAP = chart.addLineSeries({ color:"#9333ea", lineWidth:2,
+        priceLineVisible:false, lastValueVisible:false, crosshairMarkerVisible:false,
+        visible: state.indicator === "vwap" });
+      vwapSeriesEMA = chart.addLineSeries({ color:"#0891b2", lineWidth:2,
+        priceLineVisible:false, lastValueVisible:false, crosshairMarkerVisible:false,
+        visible: state.indicator === "vwap" });
+    }
+    function loadVwapData(){
+      if (state.indicator !== "vwap") return;
+      fetchJson(WORKER + "/candles?timeframe=5m&limit=1000", 20000)
+        .then(function(raw){
+          var cs = parseCandles(raw);
+          if (state.indicator !== "vwap" || !cs.length) return;
+          vwap5m = cs;
+          return fetchJson(WORKER + "/candles?timeframe=1h&limit=250", 20000);
+        })
+        .then(function(raw){
+          if (!raw || state.indicator !== "vwap") return;
+          var h1 = parseCandles(raw);
+          if (!h1.length) return;
+          vwap1h = h1;
+          computeVwap();
+        })
+        .catch(function(){ /* keep the old data; the 60s cycle retries */ });
+    }
+    function computeVwap(){
+      if (!vwap5m.length || !vwap1h.length) return;
+      addVwapIndicators(vwap5m);
+      var res = computeVwapSignals(vwap5m, vwap1h, 0, Infinity);
+      vwapSignals = res.signals; vwapBias = res.bias; vwapArmed = res.armed;
+      ensureVwapSeries();
+      if (vwapSeriesVWAP){
+        vwapSeriesVWAP.setData(vwap5m.map(function(b){ return { time:b.time, value:b.vwap }; }));
+        vwapSeriesEMA.setData(vwap5m.map(function(b){ return { time:b.time, value:b.ema50 }; }));
+      }
+      renderVwapStrip();
+      requestRender();
+    }
+    /* Keep the 5m series live between 60s reloads: roll the last bar
+       on the 5m boundary from the quote (same as updateLastCandle
+       does for the displayed timeframe), then recompute. Cheap —
+       ~1000 bars. */
+    function updateVwapLive(mid){
+      if (!vwap5m.length || !vwap1h.length || state.indicator !== "vwap") return;
+      var last = vwap5m[vwap5m.length - 1];
+      var nowSec = state.quote ? Math.floor(state.quote.timeMs / 1000) : Math.floor(Date.now() / 1000);
+      if (nowSec >= last.time + 300 && nowSec < last.time + 600){
+        var nb = { time:last.time + 300, open:last.close,
+                   high:Math.max(last.close, mid), low:Math.min(last.close, mid),
+                   close:mid, volume:0 };
+        vwap5m.push(nb); last = nb;
+        var h1last = vwap1h[vwap1h.length - 1];
+        if (h1last && last.time >= h1last.time + 3600){
+          vwap1h.push({ time:h1last.time + 3600, open:last.close,
+                        high:last.high, low:last.low, close:mid, volume:0 });
+        }
+      }
+      last.close = mid;
+      if (mid > last.high) last.high = mid;
+      if (mid < last.low) last.low = mid;
+      var h1l = vwap1h[vwap1h.length - 1];
+      if (h1l && last.time >= h1l.time && last.time < h1l.time + 3600){
+        h1l.close = mid;
+        if (mid > h1l.high) h1l.high = mid;
+        if (mid < h1l.low) h1l.low = mid;
+      }
+      computeVwap();
+    }
+    /* The H1 bias chip: in VWAP mode it replaces the Gold Bank MTF
+       strip in the timeframe bar (visible in fullscreen too, where
+       the toggles row is hidden). */
+    function renderVwapStrip(){
+      var b = vwapBias;
+      var txt = b === "long" ? "LONG" : b === "short" ? "SHORT" : "NONE";
+      var cls = b === "long" ? "up" : b === "short" ? "down" : "flat";
+      var armedTxt = vwapArmed
+        ? " · ARMED " + vwapArmed.side.toUpperCase() + " " + vwapArmed.lineName : "";
+      $("mtf").innerHTML = '<span class="mtf-chip overall ' + cls + '">VWAP BIAS: '
+        + txt + armedTxt + "</span>";
+    }
+    /* The switch itself. Gold Bank mode restores the MTF strip and
+       the zone-alerts panel; VWAP mode hides them and shows the
+       bias chip. Choice is remembered per device. */
+    var lastMtfDirs = null;
+    function setIndicator(mode){
+      state.indicator = mode;
+      try { localStorage.setItem("gb-indicator", mode); } catch(e){}
+      $("indSelect").value = mode;
+      document.body.classList.toggle("vwap", mode === "vwap");
+      $("fsTitle").textContent = mode === "vwap" ? "VWAP PULLBACK" : "GOLD BANK INDICATOR";
+      if (vwapSeriesVWAP){
+        vwapSeriesVWAP.applyOptions({ visible: mode === "vwap" });
+        vwapSeriesEMA.applyOptions({ visible: mode === "vwap" });
+      }
+      if (mode === "vwap") { loadVwapData(); renderVwapStrip(); }
+      else {
+        if (lastMtfDirs) renderMTF(lastMtfDirs);
+        loadMTF();
+      }
+      fitTfBar();
+      requestRender();
+    }
+    $("indSelect").addEventListener("change", function(){ setIndicator(this.value); });
 
     /* ================= overlay rendering (pooled DOM, synced every frame) =================
        EVERY overlay element — supply/demand blocks and their text, FVG
@@ -1006,7 +1326,7 @@
       function X(t){ var x = ts.timeToCoordinate(t); return x == null ? null : x; }
       function Y(p){ var y = series.priceToCoordinate(p); return y == null ? null : y; }
 
-      if (state.showZones) {
+      if (state.indicator === "goldbank" && state.showZones) {
         // Bar spacing in px, for the activity-bar lengths (Pine draws
         // them in bar units: blVP / brVP).
         var lastC = state.candles[state.candles.length - 1];
@@ -1077,7 +1397,7 @@
           setLabel(el, sig, html);
         });
       }
-      if (state.showFvg) {
+      if (state.indicator === "goldbank" && state.showFvg) {
         state.fvgs.forEach(function(g, i){
           var key = "f" + i;
           var x1 = X(g.time); if (x1 == null) return;
@@ -1100,7 +1420,7 @@
           setLabel(el, "F|" + g.dir + "|" + ffs, '<div class="zlabel fvg"' + ffs + '>' + (g.dir === 1 ? "FVG BULL" : "FVG BEAR") + "</div>");
         });
       }
-      if (state.showStruct) {
+      if (state.indicator === "goldbank" && state.showStruct) {
         state.events.forEach(function(ev, i){
           var key = "s" + i, keyL = "sl" + i;
           var x1 = X(ev.t1), x2 = X(ev.t2), y = Y(ev.level);
@@ -1121,6 +1441,76 @@
           if (tg._col !== col) { tg._col = col; tg.style.color = col; }
           if (tg.textContent !== ev.type) tg.textContent = ev.type;
         });
+      }
+      if (state.indicator === "vwap") {
+        // Last 8 pullback signals: an entry tag plus the stop (red)
+        // and 0.6R target (green) dashed levels, drawn from the entry
+        // bar ~4h to the right. Levels are price levels, not trades
+        // in progress — a hit is only known when a later bar trades
+        // through one.
+        var sigs = vwapSignals.slice(-8);
+        sigs.forEach(function(sg, i){
+          var xe = X(sg.entryTime); if (xe == null) return;
+          var ye = Y(sg.entry); if (ye == null) return;
+          var col = sg.side === "long" ? "#15803d" : "#dc2626";
+          var yS = Y(sg.stop), yT = Y(sg.target);
+          var xEnd = X(sg.entryTime + 48 * 300);
+          if (xEnd == null || xEnd > paneW) xEnd = paneW;
+          var kT = "vt" + i; used[kT] = 1;
+          var tg = getEl(kT, "tag");
+          tg.style.display = "";
+          tg.style.left = Math.min(paneW - 40, Math.max(40, xe)) + "px";
+          tg.style.top = (sg.side === "long" ? ye - 12 : ye + 12) + "px";
+          if (tg._col !== col) { tg._col = col; tg.style.color = col; }
+          var label = (sg.side === "long" ? "▲ LONG " : "▼ SHORT ") + fmt(sg.entry) + " · " + sg.lineName;
+          if (tg.textContent !== label) tg.textContent = label;
+          function levelLine(key, y, color){
+            if (y == null || y < 0 || y > paneH || xe > paneW) return;
+            used[key] = 1;
+            var ln = getEl(key, "hline");
+            ln.style.display = "";
+            ln.style.left = Math.max(0, xe) + "px";
+            ln.style.top = y + "px";
+            ln.style.width = Math.max(0, xEnd - Math.max(0, xe)) + "px";
+            if (ln._col !== color) { ln._col = color; ln.style.borderTopColor = color; }
+          }
+          levelLine("vs" + i, yS, "#dc2626");
+          levelLine("vp" + i, yT, "#15803d");
+          if (yS != null && yS >= 0 && yS <= paneH){
+            var kS = "vst" + i; used[kS] = 1;
+            var ts = getEl(kS, "tag");
+            ts.style.display = "";
+            ts.style.left = Math.min(paneW - 30, Math.max(30, xEnd - 4)) + "px";
+            ts.style.top = (yS - 11) + "px";
+            if (ts._col !== "#dc2626") { ts._col = "#dc2626"; ts.style.color = "#dc2626"; }
+            if (ts.textContent !== "SL " + fmt(sg.stop)) ts.textContent = "SL " + fmt(sg.stop);
+          }
+          if (yT != null && yT >= 0 && yT <= paneH){
+            var kP = "vpt" + i; used[kP] = 1;
+            var tp = getEl(kP, "tag");
+            tp.style.display = "";
+            tp.style.left = Math.min(paneW - 30, Math.max(30, xEnd - 4)) + "px";
+            tp.style.top = (yT - 11) + "px";
+            if (tp._col !== "#15803d") { tp._col = "#15803d"; tp.style.color = "#15803d"; }
+            if (tp.textContent !== "TP " + fmt(sg.target)) tp.textContent = "TP " + fmt(sg.target);
+          }
+        });
+        // Live armed state: a pullback is sitting on its line, waiting
+        // for the confirmation close.
+        if (vwapArmed && vwap5m.length){
+          var lb = vwap5m[vwap5m.length - 1];
+          var xa = X(lb.time), ya = Y(vwapArmed.line);
+          if (xa != null && ya != null && ya >= 0 && ya <= paneH){
+            used["varmed"] = 1;
+            var at = getEl("varmed", "tag");
+            at.style.display = "";
+            at.style.left = Math.min(paneW - 60, Math.max(60, xa)) + "px";
+            at.style.top = (ya - 12) + "px";
+            if (at._col !== "#9333ea") { at._col = "#9333ea"; at.style.color = "#9333ea"; }
+            var aLabel = "ARMED " + vwapArmed.side.toUpperCase() + " · " + vwapArmed.lineName + " " + fmt(vwapArmed.line) + " — awaiting confirmation";
+            if (at.textContent !== aLabel) at.textContent = aLabel;
+          }
+        }
       }
       // Anything not drawn this frame is off-pane or toggled off: hide it,
       // don't destroy it — it reappears in place when its candle does.
@@ -1162,11 +1552,12 @@
           })
           .catch(function(){ dirs[idx] = 0; })
           .then(function(){
-            if (--pending === 0) renderMTF(dirs);
+            if (--pending === 0) { lastMtfDirs = dirs; renderMTF(dirs); }
           });
       });
     }
     function renderMTF(dirs){
+      if (state.indicator === "vwap") { renderVwapStrip(); return; }
       var html = "", ups = 0, dns = 0;
       MTF_TFS.forEach(function(m, i){
         var d = dirs[i] || 0;
@@ -1197,7 +1588,7 @@
        rendering is untouched.
        Batch 2026-12-02 item 2: a third alert — APPROACHING. Live
        price within $3 of a watched zone's near edge gets an amber
-       "GET READY — about to touch" banner + list row, checked on
+       "READY GUYS — about to touch" banner + list row, checked on
        every 3s quote poll. Not a break: the zone is still valid. */
     // DEV ONLY (2026-12-01): zone-break alerts watch 1m only, for
     // testing — 1m zones form and break constantly, so breaks show
@@ -1533,6 +1924,10 @@
     /* ================= boot + timers ================= */
     initChart();
     startOverlaySync();
+    // Indicator overlay choice is remembered per device (DEV, 2026-12-02).
+    try {
+      if (localStorage.getItem("gb-indicator") === "vwap") setIndicator("vwap");
+    } catch(e){}
     document.querySelectorAll(".tf-btn, .tf-menu button").forEach(function(b){
       b.classList.toggle("active", b.dataset.tf === state.tf.id);
     });
@@ -1547,7 +1942,7 @@
     loadMTF();
     loadZoneAlerts(); // DEV: zone-break check on its own 15s timer
     setInterval(pollQuote, 3000);
-    setInterval(function(){ loadCandles(state.tf); }, 60000);
+    setInterval(function(){ loadCandles(state.tf); if (state.indicator === "vwap") loadVwapData(); }, 60000);
     setInterval(function(){ loadDay(); loadMTF(); }, 120000);
     setInterval(loadZoneAlerts, 15000); // DEV: 15s, not the 2-min MTF cycle
     setInterval(tickCountdown, 500);
