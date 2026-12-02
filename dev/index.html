@@ -1458,11 +1458,13 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
         });
       }
       if (state.indicator === "vwap") {
-        // Last 8 pullback signals: an entry tag plus the stop (red)
-        // and 0.6R target (green) dashed levels, drawn from the entry
-        // bar ~4h to the right. Levels are price levels, not trades
-        // in progress — a hit is only known when a later bar trades
-        // through one.
+        // Last 8 pullback signals: dashed stop (red) and 0.6R target
+        // (green) levels for all eight, drawn from the entry bar ~4h
+        // to the right — but text labels ONLY on the newest signal.
+        // Labelling all eight piled the tags into one unreadable
+        // column on the left of the chart (2026-12-02). Levels are
+        // price levels, not trades in progress — a hit is only known
+        // when a later bar trades through one.
         // Tags are centred on their (x, y) — see .tag — so a tag near
         // a pane edge gets cut off, and SL/TP tags from nearby signals
         // land on top of each other. Collect them all first, then
@@ -1478,14 +1480,16 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
         }
         var sigs = vwapSignals.slice(-8);
         sigs.forEach(function(sg, i){
+          var latest = (i === sigs.length - 1);
           var xe = X(sg.entryTime); if (xe == null) return;
           var ye = Y(sg.entry); if (ye == null) return;
           var col = sg.side === "long" ? "#15803d" : "#dc2626";
           var yS = Y(sg.stop), yT = Y(sg.target);
           var xEnd = X(sg.entryTime + 48 * 300);
           if (xEnd == null || xEnd > paneW) xEnd = paneW;
-          vtag("vt" + i, xe, sg.side === "long" ? ye - 12 : ye + 12,
-            (sg.side === "long" ? "▲ LONG " : "▼ SHORT ") + fmt(sg.entry) + " · " + sg.lineName, col);
+          if (latest)
+            vtag("vt" + i, xe, sg.side === "long" ? ye - 12 : ye + 12,
+              (sg.side === "long" ? "▲ LONG " : "▼ SHORT ") + fmt(sg.entry) + " · " + sg.lineName, col);
           function levelLine(key, y, color){
             if (y == null || y < 0 || y > paneH || xe > paneW) return;
             used[key] = 1;
@@ -1498,9 +1502,9 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
           }
           levelLine("vs" + i, yS, "#dc2626");
           levelLine("vp" + i, yT, "#15803d");
-          if (yS != null && yS >= 0 && yS <= paneH)
+          if (latest && yS != null && yS >= 0 && yS <= paneH)
             vtag("vst" + i, xEnd - 4, yS - 11, "SL " + fmt(sg.stop), "#dc2626");
-          if (yT != null && yT >= 0 && yT <= paneH)
+          if (latest && yT != null && yT >= 0 && yT <= paneH)
             vtag("vpt" + i, xEnd - 4, yT - 11, "TP " + fmt(sg.target), "#15803d");
         });
         // Live armed state: a pullback is sitting on its line, waiting
