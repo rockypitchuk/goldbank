@@ -1291,7 +1291,7 @@
       var key = n.tf + "|" + n.side + "|" + n.top.toFixed(2) + "|" + n.bottom.toFixed(2);
       if (key === nearBannerKey && b.style.display === "flex") return; // already showing it
       nearBannerKey = key;
-      b.innerHTML = '<span class="za-warn">⚠</span><span><b>GET READY</b> — ' + n.tf + ' '
+      b.innerHTML = '<span class="za-warn">⚠</span><span><b>READY GUYS</b> — ' + n.tf + ' '
         + (n.side === "demand" ? "Demand" : "Supply") + ' ' + fmt(n.bottom) + '–' + fmt(n.top)
         + ' · price ' + fmt(n.mid) + ' · $' + n.dist.toFixed(1) + ' away — about to touch</span>'
         + '<button class="za-x" id="zaNearX" aria-label="Dismiss">✕</button>';
@@ -1331,7 +1331,7 @@
         : 'Watching 1m (DEV)';
       var nh = "";
       if (near.length) {
-        nh = '<div class="za-group-title near">APPROACHING — GET READY</div>';
+        nh = '<div class="za-group-title near">APPROACHING — READY GUYS</div>';
         near.slice(0, 6).forEach(function(n){
           nh += '<div class="za-row near">'
             + '<span class="za-tf">' + n.tf + '</span>'
