@@ -1918,17 +1918,21 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
         }
         return;
       }
-      var menuW = $("tfMenuBtn").offsetWidth + 8;
-      var avail = bar.clientWidth - mtf.offsetWidth - menuW - 28;
-      var usedW = 0;
-      for (var j = 0; j < btns.length; j++){
-        var bw = btns[j].offsetWidth + 4;
-        var isActive = btns[j].dataset.tf === state.tf.id;
-        if (!isActive && usedW + bw > avail && j > 0) {
-          btns[j].style.display = "none";
-        } else {
-          usedW += bw;
-        }
+      // Normal view: hide timeframe buttons until the bar fits, so
+      // the strip and the collapse button are never pushed off the
+      // right edge. Measured from the bar's real overflow instead
+      // of hand-counted widths — the earlier arithmetic left the
+      // collapse button out and the bar overflowed by ~60px on
+      // phones, slicing the bias chip and hiding the collapse
+      // button off-screen (2026-12-02). The active timeframe's
+      // button is never hidden.
+      var activeIdx = -1;
+      for (var a = 0; a < btns.length; a++)
+        if (btns[a].dataset.tf === state.tf.id) { activeIdx = a; break; }
+      for (var j = btns.length - 1; j >= 0; j--){
+        if (bar.scrollWidth <= bar.clientWidth) break;
+        if (j === activeIdx) continue;
+        btns[j].style.display = "none";
       }
     }
 
