@@ -1540,7 +1540,11 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
         vtags = vtags.filter(function(t){
           var w = t.el.offsetWidth || 60, h = t.el.offsetHeight || 14;
           t.w = w; t.h = h;
-          if (t.x < -w / 2 || t.x > paneW + w / 2 || t.y < -h / 2 || t.y > paneH + h / 2){
+          // Hide as soon as the anchor bar itself leaves the screen —
+          // the earlier version only hid past half a tag-width beyond
+          // the edge, so a bar just off-screen still pinned its tags
+          // to the edge (2026-12-02).
+          if (t.x < 0 || t.x > paneW || t.y < -h / 2 || t.y > paneH + h / 2){
             t.el.style.display = "none";
             return false;
           }
