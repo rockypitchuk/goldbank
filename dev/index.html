@@ -1504,6 +1504,20 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
           if (latest)
             vtag("vt" + i, xe, sg.side === "long" ? ye - 12 : ye + 12,
               (sg.side === "long" ? "▲ LONG " : "▼ SHORT ") + fmt(sg.entry) + " · " + sg.lineName, col);
+          // Entry marker: a triangle plotted ON the entry bar itself
+          // (just below the low for longs, just above the high for
+          // shorts). The text label floats above the price action and
+          // reads as belonging to whichever candle happens to be
+          // under it; the marker is the visual tie to the one bar
+          // that generated the signal (2026-12-02).
+          if (latest){
+            var eb = vwap5m[sg.entryIdx];
+            if (eb){
+              var my = sg.side === "long" ? Y(eb.low) + 13 : Y(eb.high) - 13;
+              var mk = vtag("vm" + i, xe, my, sg.side === "long" ? "▲" : "▼", col);
+              mk.el.style.fontSize = "15px";
+            }
+          }
           function levelLine(key, y, color){
             if (y == null || y < 0 || y > paneH || xe > paneW) return;
             used[key] = 1;
