@@ -178,6 +178,12 @@
       .za-banner{display:none;align-items:flex-start;gap:8px;margin:0 12px 10px;padding:9px 10px;background:#fef2f2;border:1px solid #fecaca;border-radius:9px;font-size:13px;font-weight:600;color:#7f1d1d;}
       .za-warn{font-size:15px;flex:none;}
       .za-x{margin-left:auto;border:0;background:transparent;font-size:14px;font-weight:700;color:#7f1d1d;padding:0 2px;min-height:0;flex:none;}
+      /* Batch 2026-12-02 item 2: proximity ("about to touch") alert —
+         amber, distinct from the red broken banner. */
+      .za-banner.near{background:#fffbeb;border-color:#fde68a;color:#92400e;}
+      .za-banner.near .za-x{color:#92400e;}
+      .za-group-title.near{color:#b45309;}
+      .za-row.near .za-time{color:#b45309;}
       .za-body{padding:0 12px 10px;}
       .za-group-title{font-size:11px;font-weight:800;letter-spacing:.05em;color:var(--ink-soft);margin:2px 0 4px;}
       .za-group-title.broken{color:var(--red);}
@@ -223,6 +229,9 @@
         font:var(--label-font);text-align:center;white-space:nowrap;color:#000;
         text-shadow:0 0 4px rgba(255,255,255,.9),0 0 2px rgba(255,255,255,.9);
       }
+      /* Batch 2026-12-02 item 1: FVG labels in dark grey, not black —
+         the black looked overpowering on the zone. Zone labels stay #000. */
+      .zone .zlabel.fvg{color:#555;}
       .zone .zlabel .q{font-size:12px;letter-spacing:.04em;display:inline;color:#000;}
       .zone .zlabel .m{font-weight:600;color:#000;display:inline;}
       .hline{position:absolute;height:0;border-top:2px dashed;}
@@ -341,7 +350,9 @@
         <span class="za-toggle" id="zaToggle">⌃</span>
       </div>
       <div class="za-banner" id="zaBanner"></div>
+      <div class="za-banner near" id="zaNearBanner"></div>
       <div class="za-body" id="zaBody">
+        <div class="za-group" id="zaNear"></div>
         <div class="za-group" id="zaBroken"></div>
         <div class="za-group" id="zaFresh"></div>
       </div>
@@ -594,6 +605,7 @@
           setStatus(state.paused ? "paused" : "live", state.paused ? "Market paused" : "Live");
           updatePriceCard();
           updateLastCandle(mid);
+          checkProximity(mid); // Batch 2026-12-02 item 2: "about to touch" heads-up
         })
         .catch(function(err){
           quoteBackoffUntil = Date.now() + (err && err.rateLimited
@@ -1085,7 +1097,7 @@
           // get a smaller font instead of no label at all.
           var fh = yB - yT;
           var ffs = fh >= 14 ? "" : (fh >= 8 ? ' style="font-size:9px"' : ' style="font-size:8px"');
-          setLabel(el, "F|" + g.dir + "|" + ffs, '<div class="zlabel"' + ffs + '>' + (g.dir === 1 ? "FVG BULL" : "FVG BEAR") + "</div>");
+          setLabel(el, "F|" + g.dir + "|" + ffs, '<div class="zlabel fvg"' + ffs + '>' + (g.dir === 1 ? "FVG BULL" : "FVG BEAR") + "</div>");
         });
       }
       if (state.showStruct) {
@@ -1182,7 +1194,11 @@
        DEV ONLY: watched on 1m, whatever timeframe the chart is
        showing. Runs off the MTF fetch cycle (every 2 min) so it
        adds no extra load beyond one 1m fetch. BOS/CHoCH
-       rendering is untouched. */
+       rendering is untouched.
+       Batch 2026-12-02 item 2: a third alert — APPROACHING. Live
+       price within $3 of a watched zone's near edge gets an amber
+       "GET READY — about to touch" banner + list row, checked on
+       every 3s quote poll. Not a break: the zone is still valid. */
     // DEV ONLY (2026-12-01): zone-break alerts watch 1m only, for
     // testing — 1m zones form and break constantly, so breaks show
     // up within minutes. Live still watches 15m · 30m · 1h · 4h.
@@ -1192,6 +1208,16 @@
     var zonePrev = {};    // worker -> last seen zones [{side, top, bottom, quality, taps}]
     var zoneSeeded = {};  // worker -> first sighting seeds silently (no flood of "fresh")
     var zoneEvents = [];  // newest first, {kind:"broken"|"fresh", tf, side, top, bottom, quality, taps, at}
+    // Batch 2026-12-02 item 2: proximity ("about to touch") alert.
+    // Live mid price within PROXIMITY_USD of a watched zone's near
+    // edge, on the side price approaches from (above a demand, below
+    // a supply) — not inside the zone, not through the far edge.
+    // Checked on every quote poll (3s), so the heads-up lands
+    // seconds after price gets close, not on the next candle close.
+    var PROXIMITY_USD = 3;
+    var zoneNear = {};    // zone key -> {tf, side, top, bottom, quality, taps, dist, at}
+    var zoneNearSig = ""; // re-render only when the near set changes
+    var nearBannerKey = null;
     function sameZone(a, b){
       return a.side === b.side && Math.abs(a.top - b.top) < 0.05 && Math.abs(a.bottom - b.bottom) < 0.05;
     }
@@ -1229,6 +1255,49 @@
       var d = new Date(ms);
       return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
     }
+    function nearKey(m, z){ return m.worker + "|" + z.side + "|" + z.top.toFixed(2) + "|" + z.bottom.toFixed(2); }
+    function checkProximity(mid){
+      if (mid == null || isNaN(mid)) return;
+      var next = {};
+      ZONE_ALERT_TFS.forEach(function(m){
+        (zonePrev[m.worker] || []).forEach(function(z){
+          // Approach side only: demand is approached from above,
+          // supply from below. Inside the zone = touching, not near.
+          var dist = z.side === "demand"
+            ? (mid > z.top ? mid - z.top : -1)
+            : (mid < z.bottom ? z.bottom - mid : -1);
+          if (dist > 0 && dist <= PROXIMITY_USD) {
+            next[nearKey(m, z)] = { tf: m.label, side: z.side, top: z.top, bottom: z.bottom,
+              quality: z.quality, taps: z.taps, dist: dist, at: Date.now(), mid: mid };
+          }
+        });
+      });
+      zoneNear = next;
+      var sig = Object.keys(zoneNear).sort().join(",");
+      if (sig !== zoneNearSig) { zoneNearSig = sig; renderZoneAlerts(); }
+      showNearBanner();
+    }
+    function nearestNear(){
+      var best = null;
+      Object.keys(zoneNear).forEach(function(k){
+        var n = zoneNear[k];
+        if (!best || n.dist < best.dist) best = n;
+      });
+      return best;
+    }
+    function showNearBanner(){
+      var b = $("zaNearBanner"), n = nearestNear();
+      if (!n) { b.style.display = "none"; nearBannerKey = null; return; }
+      var key = n.tf + "|" + n.side + "|" + n.top.toFixed(2) + "|" + n.bottom.toFixed(2);
+      if (key === nearBannerKey && b.style.display === "flex") return; // already showing it
+      nearBannerKey = key;
+      b.innerHTML = '<span class="za-warn">⚠</span><span><b>GET READY</b> — ' + n.tf + ' '
+        + (n.side === "demand" ? "Demand" : "Supply") + ' ' + fmt(n.bottom) + '–' + fmt(n.top)
+        + ' · price ' + fmt(n.mid) + ' · $' + n.dist.toFixed(1) + ' away — about to touch</span>'
+        + '<button class="za-x" id="zaNearX" aria-label="Dismiss">✕</button>';
+      b.style.display = "flex";
+      $("zaNearX").addEventListener("click", function(ev){ ev.stopPropagation(); b.style.display = "none"; });
+    }
     function showBreakBanner(e){
       var b = $("zaBanner");
       b.innerHTML = '<span class="za-warn">⚠</span><span><b>ZONE BROKEN</b> — ' + e.tf + ' '
@@ -1255,9 +1324,25 @@
     function renderZoneAlerts(){
       var broken = zoneEvents.filter(function(e){ return e.kind === "broken"; });
       var fresh = zoneEvents.filter(function(e){ return e.kind === "fresh"; });
+      var near = Object.keys(zoneNear).map(function(k){ return zoneNear[k]; })
+        .sort(function(a, b){ return a.dist - b.dist; });
       $("zaCount").innerHTML = (broken.length || fresh.length)
         ? '<b class="broken">' + broken.length + ' broken</b> · <b class="fresh">' + fresh.length + ' fresh</b>'
         : 'Watching 1m (DEV)';
+      var nh = "";
+      if (near.length) {
+        nh = '<div class="za-group-title near">APPROACHING — GET READY</div>';
+        near.slice(0, 6).forEach(function(n){
+          nh += '<div class="za-row near">'
+            + '<span class="za-tf">' + n.tf + '</span>'
+            + '<span class="za-side ' + n.side + '">' + (n.side === "demand" ? "DEMAND" : "SUPPLY") + '</span>'
+            + '<span class="za-range">' + fmt(n.bottom) + ' – ' + fmt(n.top) + '</span>'
+            + '<span class="za-q">' + n.quality + (n.taps ? ' · TAP ' + n.taps : '') + '</span>'
+            + '<span class="za-time">$' + n.dist.toFixed(1) + ' away</span>'
+            + '</div>';
+        });
+      }
+      $("zaNear").innerHTML = nh;
       $("zaBroken").innerHTML = broken.length ? zoneGroupHtml("BROKEN — SETUP INVALID", broken, true) : "";
       $("zaFresh").innerHTML = fresh.length ? zoneGroupHtml("FRESH ZONES", fresh, false)
         : '<div class="za-empty">No broken or fresh zones yet — watching 1m (DEV).</div>';
