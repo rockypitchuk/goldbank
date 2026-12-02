@@ -1448,6 +1448,19 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
         // bar ~4h to the right. Levels are price levels, not trades
         // in progress — a hit is only known when a later bar trades
         // through one.
+        // Tags are centred on their (x, y) — see .tag — so a tag near
+        // a pane edge gets cut off, and SL/TP tags from nearby signals
+        // land on top of each other. Collect them all first, then
+        // place them width-aware and de-collided (placeVTags below).
+        var vtags = [];
+        function vtag(key, x, y, label, color){
+          used[key] = 1;
+          var t = getEl(key, "tag");
+          t.style.display = "";
+          if (t._col !== color) { t._col = color; t.style.color = color; }
+          if (t.textContent !== label) t.textContent = label;
+          vtags.push({ el: t, x: x, y: y });
+        }
         var sigs = vwapSignals.slice(-8);
         sigs.forEach(function(sg, i){
           var xe = X(sg.entryTime); if (xe == null) return;
@@ -1456,14 +1469,8 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
           var yS = Y(sg.stop), yT = Y(sg.target);
           var xEnd = X(sg.entryTime + 48 * 300);
           if (xEnd == null || xEnd > paneW) xEnd = paneW;
-          var kT = "vt" + i; used[kT] = 1;
-          var tg = getEl(kT, "tag");
-          tg.style.display = "";
-          tg.style.left = Math.min(paneW - 40, Math.max(40, xe)) + "px";
-          tg.style.top = (sg.side === "long" ? ye - 12 : ye + 12) + "px";
-          if (tg._col !== col) { tg._col = col; tg.style.color = col; }
-          var label = (sg.side === "long" ? "▲ LONG " : "▼ SHORT ") + fmt(sg.entry) + " · " + sg.lineName;
-          if (tg.textContent !== label) tg.textContent = label;
+          vtag("vt" + i, xe, sg.side === "long" ? ye - 12 : ye + 12,
+            (sg.side === "long" ? "▲ LONG " : "▼ SHORT ") + fmt(sg.entry) + " · " + sg.lineName, col);
           function levelLine(key, y, color){
             if (y == null || y < 0 || y > paneH || xe > paneW) return;
             used[key] = 1;
@@ -1476,41 +1483,40 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
           }
           levelLine("vs" + i, yS, "#dc2626");
           levelLine("vp" + i, yT, "#15803d");
-          if (yS != null && yS >= 0 && yS <= paneH){
-            var kS = "vst" + i; used[kS] = 1;
-            var ts = getEl(kS, "tag");
-            ts.style.display = "";
-            ts.style.left = Math.min(paneW - 30, Math.max(30, xEnd - 4)) + "px";
-            ts.style.top = (yS - 11) + "px";
-            if (ts._col !== "#dc2626") { ts._col = "#dc2626"; ts.style.color = "#dc2626"; }
-            if (ts.textContent !== "SL " + fmt(sg.stop)) ts.textContent = "SL " + fmt(sg.stop);
-          }
-          if (yT != null && yT >= 0 && yT <= paneH){
-            var kP = "vpt" + i; used[kP] = 1;
-            var tp = getEl(kP, "tag");
-            tp.style.display = "";
-            tp.style.left = Math.min(paneW - 30, Math.max(30, xEnd - 4)) + "px";
-            tp.style.top = (yT - 11) + "px";
-            if (tp._col !== "#15803d") { tp._col = "#15803d"; tp.style.color = "#15803d"; }
-            if (tp.textContent !== "TP " + fmt(sg.target)) tp.textContent = "TP " + fmt(sg.target);
-          }
+          if (yS != null && yS >= 0 && yS <= paneH)
+            vtag("vst" + i, xEnd - 4, yS - 11, "SL " + fmt(sg.stop), "#dc2626");
+          if (yT != null && yT >= 0 && yT <= paneH)
+            vtag("vpt" + i, xEnd - 4, yT - 11, "TP " + fmt(sg.target), "#15803d");
         });
         // Live armed state: a pullback is sitting on its line, waiting
         // for the confirmation close.
         if (vwapArmed && vwap5m.length){
           var lb = vwap5m[vwap5m.length - 1];
           var xa = X(lb.time), ya = Y(vwapArmed.line);
-          if (xa != null && ya != null && ya >= 0 && ya <= paneH){
-            used["varmed"] = 1;
-            var at = getEl("varmed", "tag");
-            at.style.display = "";
-            at.style.left = Math.min(paneW - 60, Math.max(60, xa)) + "px";
-            at.style.top = (ya - 12) + "px";
-            if (at._col !== "#9333ea") { at._col = "#9333ea"; at.style.color = "#9333ea"; }
-            var aLabel = "ARMED " + vwapArmed.side.toUpperCase() + " · " + vwapArmed.lineName + " " + fmt(vwapArmed.line) + " — awaiting confirmation";
-            if (at.textContent !== aLabel) at.textContent = aLabel;
+          if (xa != null && ya != null && ya >= 0 && ya <= paneH)
+            vtag("varmed", xa, ya - 12,
+              "ARMED " + vwapArmed.side.toUpperCase() + " · " + vwapArmed.lineName + " " + fmt(vwapArmed.line) + " — awaiting confirmation", "#9333ea");
+        }
+        // Place all VWAP tags: keep each fully inside the pane, then
+        // nudge apart any that would overlap (push the lower one down).
+        vtags.sort(function(a, b){ return a.y - b.y; });
+        vtags.forEach(function(t){
+          var w = t.el.offsetWidth || 60, h = t.el.offsetHeight || 14;
+          t.w = w; t.h = h;
+          t.x = Math.min(paneW - w / 2 - 2, Math.max(w / 2 + 2, t.x));
+          t.y = Math.min(paneH - h / 2 - 2, Math.max(h / 2 + 2, t.y));
+        });
+        for (var pass = 0; pass < 3; pass++){
+          for (var a = 0; a < vtags.length; a++) for (var b = a + 1; b < vtags.length; b++){
+            var A = vtags[a], B = vtags[b];
+            if (Math.abs(A.x - B.x) < (A.w + B.w) / 2 + 4 && B.y - A.y >= 0 && B.y - A.y < 13)
+              B.y = Math.min(paneH - B.h / 2 - 2, A.y + 13);
           }
         }
+        vtags.forEach(function(t){
+          t.el.style.left = t.x + "px";
+          t.el.style.top = t.y + "px";
+        });
       }
       // Anything not drawn this frame is off-pane or toggled off: hide it,
       // don't destroy it — it reappears in place when its candle does.
