@@ -1530,15 +1530,25 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
             vtag("varmed", xa, ya - 12,
               "ARMED " + vwapArmed.side.toUpperCase() + " · " + vwapArmed.lineName + " " + fmt(vwapArmed.line) + " — awaiting confirmation", "#9333ea");
         }
-        // Place all VWAP tags: keep each fully inside the pane, then
-        // nudge apart any that would overlap (push the lower one down).
-        vtags.sort(function(a, b){ return a.y - b.y; });
-        vtags.forEach(function(t){
+        // Place all VWAP tags: a tag whose anchor bar has scrolled
+        // off-screen hides instead of pinning to the pane edge — a
+        // pinned tag floats next to whatever candle happens to be at
+        // the edge and lies about which bar made the signal
+        // (2026-12-02). The rest are kept fully inside the pane,
+        // then nudged apart if they would overlap (push the lower
+        // one down).
+        vtags = vtags.filter(function(t){
           var w = t.el.offsetWidth || 60, h = t.el.offsetHeight || 14;
           t.w = w; t.h = h;
+          if (t.x < -w / 2 || t.x > paneW + w / 2 || t.y < -h / 2 || t.y > paneH + h / 2){
+            t.el.style.display = "none";
+            return false;
+          }
           t.x = Math.min(paneW - w / 2 - 2, Math.max(w / 2 + 2, t.x));
           t.y = Math.min(paneH - h / 2 - 2, Math.max(h / 2 + 2, t.y));
+          return true;
         });
+        vtags.sort(function(a, b){ return a.y - b.y; });
         for (var pass = 0; pass < 3; pass++){
           for (var a = 0; a < vtags.length; a++) for (var b = a + 1; b < vtags.length; b++){
             var A = vtags[a], B = vtags[b];
