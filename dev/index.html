@@ -275,12 +275,27 @@
         display:none;gap:6px;font:var(--label-font);
       }
       body.vwap #vwapLegend{display:flex;}
-      body.vwap #ohlc{top:34px;}
+      body.vwap #ohlc{top:60px;}
       #vwapLegend .lg{
         display:inline-flex;align-items:center;gap:5px;
         background:rgba(255,255,255,.8);padding:2px 6px;border-radius:5px;
       }
       #vwapLegend i{display:inline-block;width:14px;height:3px;border-radius:2px;}
+      /* Latest-signal readout (DEV 2026-12-02): the newest VWAP
+         signal's entry, stop and target live here, under the legend
+         — not as text on the chart. Chart labels kept sliding off
+         their candle (a wide centred label near the right edge gets
+         clamped left), so the numbers moved up here where they can't
+         drift; the chart keeps only the small entry arrow on the
+         bar and the dashed SL/TP level lines. The crosshair OHLC
+         readout drops below it in VWAP mode. */
+      #vwapSignal{
+        position:absolute;left:10px;top:34px;z-index:6;pointer-events:none;
+        display:none;font:var(--label-font);font-weight:700;white-space:nowrap;
+        font-variant-numeric:tabular-nums;background:rgba(255,255,255,.85);
+        padding:3px 8px;border-radius:5px;
+      }
+      body.vwap #vwapSignal{display:block;}
       #countdown{
         position:absolute;top:6px;right:4px;z-index:7;pointer-events:none;
         min-width:60px;text-align:center;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;
@@ -412,6 +427,7 @@
       <div id="overlay"></div>
       <div id="ohlc"></div>
       <div id="vwapLegend"><span class="lg"><i style="background:#9333ea"></i>Daily VWAP</span><span class="lg"><i style="background:#0891b2"></i>5m EMA50</span></div>
+      <div id="vwapSignal"></div>
       <div id="countdown"></div>
       <div id="paused">MARKET PAUSED</div>
       <div id="empty">Loading candles…</div>
@@ -1268,6 +1284,32 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
       var cls = b === "long" ? "up" : b === "short" ? "down" : "flat";
       $("mtf").innerHTML = '<span class="mtf-chip overall ' + cls + '"><span class="vb-lbl">VWAP BIAS: </span>'
         + txt + (vwapArmed ? '<span class="vb-armed"> · ARMED ' + vwapArmed.side.toUpperCase() + " " + vwapArmed.lineName + "</span>" : "") + "</span>";
+      renderVwapSignal();
+    }
+    /* Latest-signal readout under the legend: entry + SL + TP of the
+       newest signal (and the ARMED state while a pullback waits).
+       The numbers live here, not as text on the chart — chart labels
+       kept sliding off their candle, so they moved up here where
+       they can't drift. The chart keeps only the small entry arrow
+       on the bar and the dashed SL/TP level lines. */
+    function renderVwapSignal(){
+      var el = $("vwapSignal");
+      if (!el) return;
+      var sg = vwapSignals.length ? vwapSignals[vwapSignals.length - 1] : null;
+      var html = "";
+      if (sg){
+        var col = sg.side === "long" ? "#15803d" : "#dc2626";
+        var arr = sg.side === "long" ? "▲" : "▼";
+        html = '<span style="color:' + col + '">' + arr + ' ' + sg.side.toUpperCase() + ' ' + fmt(sg.entry) + '</span>'
+          + ' · <span style="color:#dc2626">SL ' + fmt(sg.stop) + '</span>'
+          + ' · <span style="color:#15803d">TP ' + fmt(sg.target) + '</span>';
+      }
+      if (vwapArmed){
+        var a = "ARMED " + vwapArmed.side.toUpperCase() + " · " + vwapArmed.lineName + " " + fmt(vwapArmed.line);
+        html += (html ? "<br>" : "") + '<span style="color:#9333ea">' + a + '</span>';
+      }
+      el.innerHTML = html;
+      el.style.display = html ? "" : "none";
     }
     /* The switch itself. Gold Bank mode restores the MTF strip and
        the zone-alerts panel; VWAP mode hides them and shows the
@@ -1470,14 +1512,12 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
       if (state.indicator === "vwap") {
         // Last 8 pullback signals: dashed stop (red) and 0.6R target
         // (green) levels for all eight, drawn from the entry bar ~4h
-        // to the right — but text labels ONLY on the newest signal.
-        // Labelling all eight piled the tags into one unreadable
-        // column on the left of the chart (2026-12-02). Entry, SL and
-        // TP tags all sit at the entry bar's x, stacked at their own
-        // prices — one column per trade. (They used to sit at the far
-        // right end of the lines, which scattered the trade across
-        // the chart.) Levels are price levels, not trades in progress
-        // — a hit is only known when a later bar trades through one.
+        // to the right, plus a small entry arrow on the newest
+        // signal's bar. The entry/SL/TP numbers live in the readout
+        // under the legend, not as text on the chart — chart labels
+        // kept sliding off their candle (2026-12-02). Levels are
+        // price levels, not trades in progress — a hit is only known
+        // when a later bar trades through one.
         // Tags are centred on their (x, y) — see .tag — so a tag near
         // a pane edge gets cut off, and SL/TP tags from nearby signals
         // land on top of each other. Collect them all first, then
@@ -1502,15 +1542,13 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
           var yS = Y(sg.stop), yT = Y(sg.target);
           var xEnd = X(sg.entryTime + 48 * 300);
           if (xEnd == null || xEnd > paneW) xEnd = paneW;
-          if (latest)
-            vtag("vt" + i, xe, sg.side === "long" ? ye - 12 : ye + 12,
-              (sg.side === "long" ? "▲ LONG " : "▼ SHORT ") + fmt(sg.entry) + " · " + sg.lineName, col, true);
           // Entry marker: a triangle plotted ON the entry bar itself
           // (just below the low for longs, just above the high for
-          // shorts). The text label floats above the price action and
-          // reads as belonging to whichever candle happens to be
-          // under it; the marker is the visual tie to the one bar
-          // that generated the signal (2026-12-02).
+          // shorts). The entry/SL/TP numbers live in the readout
+          // under the legend, not as text on the chart — chart labels
+          // kept sliding off their candle (2026-12-02). The marker
+          // is the visual tie to the one bar that generated the
+          // signal; the dashed lines mark the SL/TP levels.
           if (latest){
             var eb = vwap5m[sg.entryIdx];
             if (eb){
@@ -1531,20 +1569,9 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
           }
           levelLine("vs" + i, yS, "#dc2626");
           levelLine("vp" + i, yT, "#15803d");
-          if (latest && yS != null && yS >= 0 && yS <= paneH)
-            vtag("vst" + i, xe, yS - 11, "SL " + fmt(sg.stop), "#dc2626", true);
-          if (latest && yT != null && yT >= 0 && yT <= paneH)
-            vtag("vpt" + i, xe, yT - 11, "TP " + fmt(sg.target), "#15803d", true);
         });
-        // Live armed state: a pullback is sitting on its line, waiting
-        // for the confirmation close.
-        if (vwapArmed && vwap5m.length){
-          var lb = vwap5m[vwap5m.length - 1];
-          var xa = X(lb.time), ya = Y(vwapArmed.line);
-          if (xa != null && ya != null && ya >= 0 && ya <= paneH)
-            vtag("varmed", xa, ya - 12,
-              "ARMED " + vwapArmed.side.toUpperCase() + " · " + vwapArmed.lineName + " " + fmt(vwapArmed.line) + " — awaiting confirmation", "#9333ea", true);
-        }
+        // (The ARMED state is shown in the readout under the legend
+        // and in the bias chip, not as a tag on the chart.)
         // Place all VWAP tags: a tag whose anchor bar has scrolled
         // off-screen hides instead of pinning to the pane edge — a
         // pinned tag floats next to whatever candle happens to be at
