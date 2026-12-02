@@ -1473,9 +1473,12 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
         // (green) levels for all eight, drawn from the entry bar ~4h
         // to the right — but text labels ONLY on the newest signal.
         // Labelling all eight piled the tags into one unreadable
-        // column on the left of the chart (2026-12-02). Levels are
-        // price levels, not trades in progress — a hit is only known
-        // when a later bar trades through one.
+        // column on the left of the chart (2026-12-02). Entry, SL and
+        // TP tags all sit at the entry bar's x, stacked at their own
+        // prices — one column per trade. (They used to sit at the far
+        // right end of the lines, which scattered the trade across
+        // the chart.) Levels are price levels, not trades in progress
+        // — a hit is only known when a later bar trades through one.
         // Tags are centred on their (x, y) — see .tag — so a tag near
         // a pane edge gets cut off, and SL/TP tags from nearby signals
         // land on top of each other. Collect them all first, then
@@ -1514,9 +1517,9 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
           levelLine("vs" + i, yS, "#dc2626");
           levelLine("vp" + i, yT, "#15803d");
           if (latest && yS != null && yS >= 0 && yS <= paneH)
-            vtag("vst" + i, xEnd - 4, yS - 11, "SL " + fmt(sg.stop), "#dc2626");
+            vtag("vst" + i, xe, yS - 11, "SL " + fmt(sg.stop), "#dc2626");
           if (latest && yT != null && yT >= 0 && yT <= paneH)
-            vtag("vpt" + i, xEnd - 4, yT - 11, "TP " + fmt(sg.target), "#15803d");
+            vtag("vpt" + i, xe, yT - 11, "TP " + fmt(sg.target), "#15803d");
         });
         // Live armed state: a pullback is sitting on its line, waiting
         // for the confirmation close.
