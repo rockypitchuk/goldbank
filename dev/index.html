@@ -24,7 +24,7 @@
         --ink-soft:#64748b;
         --line:#e3e8ef;
         --panel:#ffffff;
-        --page:#edf0f4;
+        --page:#e9edf2;
         --blue:#2563eb;
         --red:#dc2626;
         --green:#15803d;
@@ -36,6 +36,20 @@
         --shadow-md:0 10px 28px rgba(14,27,44,.16);
         --font-ui:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
         --label-font:600 11px/1.35 var(--font-ui);
+        /* Command bar (dark navy + gold): the single top bar is one
+           continuous dark strip — header row + timeframe row fused,
+           no pale bars stacked on the page. Gold is the accent:
+           active timeframe, brand mark, the rule under the bar. */
+        --bar:#0a1526;
+        --bar-2:#0d1c31;
+        --bar-line:rgba(148,163,184,.25);
+        --bar-text:#f1f5f9;
+        --bar-muted:#8fa1b5;
+        --gold:#e3b341;
+        --gold-deep:#b8912f;
+        --gold-ink:#1a1405;
+        --up:#4ade80;
+        --down:#f87171;
       }
       *{box-sizing:border-box;}
       html,body{height:100%;}
@@ -48,71 +62,97 @@
       }
       button{font:inherit;cursor:pointer;}
       button,[role="button"]{min-height:2.25rem;}
-      button:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
+      button:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px;}
 
-      /* ---------- header / price card ---------- */
-      header{background:var(--panel);border-bottom:1px solid var(--line);padding:12px 16px 14px;box-shadow:0 1px 2px rgba(14,27,44,.04);}
-      .head-row{display:flex;align-items:center;gap:10px;}
-      .sym{font-size:15px;font-weight:800;letter-spacing:.01em;}
-      .sym span{color:var(--ink-soft);font-weight:500;}
-      .status{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--ink-soft);}
-      .dot{width:8px;height:8px;border-radius:50%;background:#c3ccd6;flex:none;}
-      .dot.live{background:#16a34a;animation:pulse 2.4s ease-in-out infinite;}
-      @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(22,163,74,.35);}50%{box-shadow:0 0 0 5px rgba(22,163,74,0);}}
-      .dot.paused{background:var(--amber);}
-      .dot.off{background:var(--red);}
-      .spacer{flex:1;}
-      .icon-btn{
-        border:1px solid var(--line);background:var(--panel);border-radius:10px;
-        height:2.25rem;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;gap:7px;
-        color:var(--ink);font-size:13px;font-weight:600;line-height:1;white-space:nowrap;
-        transition:background .15s ease,border-color .15s ease,box-shadow .15s ease;
+      /* ---------- command bar: header row (brand + price + actions) ---------- */
+      header{
+        background:linear-gradient(180deg,var(--bar-2),var(--bar));
+        color:var(--bar-text);padding:10px 14px 8px;flex:none;
       }
-      .icon-btn:hover{background:var(--chip);border-color:#cbd5e1;box-shadow:var(--shadow-sm);}
-      .icon-btn svg{flex:none;}
-      .card{margin-top:10px;}
-      .price-line{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;}
-      .price{font-size:36px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1;}
-      .chg{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;padding:4px 10px;border-radius:999px;background:var(--chip);}
-      .chg.up{color:var(--green);background:var(--green-tint);}
-      .chg.down{color:var(--red);background:var(--red-tint);}
-      .chg small{font-weight:600;color:var(--ink-soft);margin-left:5px;}
-      .range{margin-top:12px;max-width:560px;}
-      .range-track{position:relative;height:6px;border-radius:3px;background:linear-gradient(90deg,#bfdbfe,#2563eb);}
+      .head-row{display:flex;align-items:center;gap:16px;flex-wrap:wrap;}
+      .brand{display:flex;align-items:center;gap:10px;flex:none;min-width:0;}
+      .brand-mark{
+        width:34px;height:34px;border-radius:9px;flex:none;
+        background:linear-gradient(135deg,#f6d365,#c9a227);
+        display:inline-flex;align-items:center;justify-content:center;
+        box-shadow:0 2px 8px rgba(0,0,0,.4);
+      }
+      .sym{font-size:15px;font-weight:800;letter-spacing:.01em;color:var(--bar-text);white-space:nowrap;}
+      .sym span{color:var(--bar-muted);font-weight:500;}
+      .status{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--bar-muted);white-space:nowrap;}
+      .dot{width:8px;height:8px;border-radius:50%;background:#64748b;flex:none;}
+      .dot.live{background:#22c55e;animation:pulse 2.4s ease-in-out infinite;}
+      @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(34,197,94,.35);}50%{box-shadow:0 0 0 5px rgba(34,197,94,0);}}
+      .dot.paused{background:#f59e0b;}
+      .dot.off{background:#ef4444;}
+      .dev-pill{background:var(--gold);color:var(--gold-ink);font-size:10px;font-weight:800;letter-spacing:.1em;border-radius:999px;padding:3px 9px;flex:none;box-shadow:0 1px 4px rgba(0,0,0,.35);}
+      /* Price block: the price is the hero of the bar — big white
+         tabular numerals, change chip beside it, day-range slider
+         tucked in-line to the right instead of a card below. */
+      .price-block{display:flex;align-items:center;gap:14px;flex:none;flex-wrap:wrap;}
+      .price{font-size:30px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1;color:#fff;}
+      .chg{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;padding:5px 10px;border-radius:999px;background:rgba(148,163,184,.16);color:var(--bar-text);white-space:nowrap;}
+      .chg.up{color:var(--up);background:rgba(22,163,74,.22);}
+      .chg.down{color:var(--down);background:rgba(220,38,38,.22);}
+      .chg small{font-weight:600;color:var(--bar-muted);margin-left:5px;}
+      .range{width:170px;flex:none;}
+      .range-track{position:relative;height:6px;border-radius:3px;background:linear-gradient(90deg,rgba(227,179,65,.25),var(--gold));}
       .range-dot{
-        position:absolute;top:50%;width:14px;height:14px;border-radius:50%;
-        background:#fff;border:3px solid var(--ink);transform:translate(-50%,-50%);
-        box-shadow:0 1px 4px rgba(14,27,44,.4);
+        position:absolute;top:50%;width:13px;height:13px;border-radius:50%;
+        background:var(--gold);border:2px solid #fff;transform:translate(-50%,-50%);
+        box-shadow:0 1px 4px rgba(0,0,0,.5);
       }
-      .range-labels{display:flex;justify-content:space-between;margin-top:6px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-soft);font-variant-numeric:tabular-nums;}
-      .range-labels b{color:var(--ink);font-weight:700;letter-spacing:0;text-transform:none;font-size:12px;}
+      .range-labels{display:flex;justify-content:space-between;margin-top:5px;font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--bar-muted);font-variant-numeric:tabular-nums;}
+      .range-labels b{color:var(--bar-text);font-weight:700;letter-spacing:0;text-transform:none;font-size:11.5px;}
+      .head-actions{margin-left:auto;display:flex;gap:8px;align-items:center;flex:none;}
+      /* Icon buttons on the dark bar: ghost buttons, white icons. */
+      .icon-btn{
+        border:1px solid var(--bar-line);background:rgba(255,255,255,.04);border-radius:10px;
+        height:36px;min-height:36px;min-width:36px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+        color:var(--bar-text);font-size:13px;font-weight:600;line-height:1;white-space:nowrap;
+        transition:background .15s ease,border-color .15s ease;
+      }
+      .icon-btn:hover{background:rgba(255,255,255,.1);border-color:rgba(148,163,184,.45);}
+      .icon-btn svg{flex:none;}
+      .icon-btn.bell{position:relative;}
+      .bell-badge{
+        position:absolute;top:-6px;right:-6px;min-width:17px;height:17px;border-radius:999px;
+        background:var(--red);color:#fff;font-size:10px;font-weight:800;line-height:1;
+        display:flex;align-items:center;justify-content:center;padding:0 4px;
+        box-shadow:0 1px 4px rgba(0,0,0,.5);
+      }
 
-      /* ---------- timeframe bar + MTF strip ---------- */
+      /* ---------- command bar: timeframe row (fused with the header) ---------- */
       .tfbar{
-        background:var(--panel);border-bottom:1px solid var(--line);
-        display:flex;align-items:center;gap:10px;padding:8px 14px;position:relative;flex-wrap:nowrap;
+        background:var(--bar);border-bottom:2px solid var(--gold-deep);
+        display:flex;align-items:center;gap:10px;padding:0 14px 10px;position:relative;flex:none;flex-wrap:nowrap;
       }
       .tf-btn{
-        border:1px solid transparent;background:transparent;color:var(--ink-soft);
+        border:1px solid transparent;background:transparent;color:var(--bar-muted);
         font-weight:600;font-size:13.5px;border-radius:10px;padding:0 12px;min-width:2.6rem;
         height:38px;min-height:38px;display:inline-flex;align-items:center;justify-content:center;line-height:1;
         transition:background .15s ease,color .15s ease,box-shadow .15s ease;
       }
-      .tf-btn:hover{background:var(--chip);color:var(--ink);}
-      .tf-btn.active{background:var(--ink);color:#fff;box-shadow:var(--shadow-sm);}
-      .tf-menu-btn{border:1px solid var(--line);background:var(--panel);border-radius:10px;width:38px;height:38px;min-height:38px;font-weight:700;font-size:16px;color:var(--ink-soft);flex:none;display:inline-flex;align-items:center;justify-content:center;line-height:1;transition:background .15s ease,border-color .15s ease;}
-      .tf-menu-btn:hover{background:var(--chip);border-color:#cbd5e1;}
-      /* Collapse option for the whole top panel (user, 2026-12-01:
-         on the tablet the price header + timeframe bar + toggles
-         take a lot of vertical space). The button lives at the
-         right end of the timeframe bar, which stays on screen, so
-         the panel can always be brought back with the same tap.
+      .tf-btn:hover{background:rgba(255,255,255,.08);color:var(--bar-text);}
+      .tf-btn.active{background:var(--gold);color:var(--gold-ink);box-shadow:0 2px 8px rgba(0,0,0,.4);}
+      .tf-menu-btn{border:1px solid var(--bar-line);background:rgba(255,255,255,.04);border-radius:10px;width:38px;height:38px;min-height:38px;font-weight:700;font-size:16px;color:var(--bar-muted);flex:none;display:inline-flex;align-items:center;justify-content:center;line-height:1;transition:background .15s ease,border-color .15s ease;}
+      .tf-menu-btn:hover{background:rgba(255,255,255,.1);color:var(--bar-text);}
+      /* Collapse (user, 2026-12-01): hides the header row + the
+         alerts panel for a bigger chart. The timeframe row stays,
+         and the price is NOT lost — a compact price appears in the
+         row itself (#miniPrice), so the gold price is never hidden.
          Hidden in fullscreen, where the header is already gone. */
-      .collapse-btn{border:1px solid var(--line);background:var(--panel);border-radius:10px;width:38px;height:38px;min-height:38px;font-weight:700;font-size:17px;color:var(--ink-soft);flex:none;display:inline-flex;align-items:center;justify-content:center;line-height:1;cursor:pointer;transition:background .15s ease,border-color .15s ease;}
-      .collapse-btn:hover{background:var(--chip);border-color:#cbd5e1;}
+      .collapse-btn{border:1px solid var(--bar-line);background:rgba(255,255,255,.04);border-radius:10px;width:38px;height:38px;min-height:38px;color:var(--bar-muted);flex:none;display:inline-flex;align-items:center;justify-content:center;line-height:1;cursor:pointer;transition:background .15s ease,border-color .15s ease;}
+      .collapse-btn:hover{background:rgba(255,255,255,.1);color:var(--bar-text);}
+      .collapse-btn svg{transition:transform .2s ease;}
+      body.collapsed .collapse-btn svg{transform:rotate(180deg);}
       body.fs .collapse-btn{display:none;}
       body.collapsed header{display:none;}
-      body.collapsed .toggles{display:none;}
+      body.collapsed .zone-alerts{display:none;}
+      body.collapsed .layers-wrap{display:none;}
+      #miniPrice{display:none;color:var(--bar-text);font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;align-items:center;padding:0 4px 0 0;white-space:nowrap;}
+      body.collapsed #miniPrice{display:inline-flex;}
+      body.fs #miniPrice{display:none;}
       .tf-menu{
         position:absolute;top:calc(100% + 4px);left:10px;z-index:40;background:#fff;border:1px solid var(--line);
         border-radius:12px;box-shadow:var(--shadow-md);padding:6px;display:none;min-width:150px;
@@ -131,6 +171,7 @@
       body.fs .tfbar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;}
       body.fs .tf-left{justify-self:start;}
       body.fs .mtf{margin-left:0;justify-self:end;}
+      body.fs .layers-wrap{display:none;}
       #tfBtns{flex:none;display:flex;gap:6px;align-items:center;overflow:hidden;}
       /* In fullscreen the timeframe group never flex-shrinks: with the
          fixed fitTfBar() tiers the row always fits, and if some
@@ -153,21 +194,21 @@
       body.fs .fs-title{
         display:block;justify-self:center;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:center;
         font-family:var(--font-ui);
-        font-size:15px;font-weight:800;letter-spacing:.14em;color:var(--ink);white-space:nowrap;line-height:1;
+        font-size:15px;font-weight:800;letter-spacing:.14em;color:var(--bar-text);white-space:nowrap;line-height:1;
         cursor:pointer;
       }
       .mtf-chip{
         display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:11.5px;font-weight:700;
-        background:var(--chip);border:1px solid transparent;border-radius:999px;padding:0 10px;height:38px;min-height:38px;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1;
+        background:rgba(148,163,184,.14);border:1px solid transparent;border-radius:999px;padding:0 10px;height:38px;min-height:38px;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1;color:var(--bar-muted);
       }
       .mtf-chip .arr{font-size:10px;}
-      .mtf-chip.up{color:var(--green);background:var(--green-tint);}
-      .mtf-chip.down{color:var(--red);background:var(--red-tint);}
-      .mtf-chip.flat{color:var(--ink-soft);}
-      .mtf-chip.overall{background:var(--ink);color:#fff;box-shadow:var(--shadow-sm);}
-      .mtf-chip.overall.up{background:#16a34a;}
-      .mtf-chip.overall.down{background:var(--red);}
-      .mtf-chip.overall.flat{background:var(--chip);color:var(--ink-soft);box-shadow:none;}
+      .mtf-chip.up{color:var(--up);background:rgba(22,163,74,.22);}
+      .mtf-chip.down{color:var(--down);background:rgba(220,38,38,.22);}
+      .mtf-chip.flat{color:var(--bar-muted);}
+      .mtf-chip.overall{background:var(--gold);color:var(--gold-ink);box-shadow:0 2px 8px rgba(0,0,0,.4);}
+      .mtf-chip.overall.up{background:#16a34a;color:#fff;}
+      .mtf-chip.overall.down{background:var(--red);color:#fff;}
+      .mtf-chip.overall.flat{background:rgba(148,163,184,.16);color:var(--bar-muted);box-shadow:none;}
       /* Narrow screens: the full "OVERALL BUY/SELL" chip was clipped,
          leaving "OVERALL" with the value cut off. Drop the word and
          show just BUY / SELL (colour unchanged) so the signal fits.
@@ -176,15 +217,61 @@
          normal view keeps the full strip. */
       @media (max-width:760px){ .mtf-chip.overall .ow{display:none;} .vb-lbl,.vb-armed{display:none;} }
 
+      /* ---------- indicator controls: one icon menu, not a row ---------- */
+      /* The old toggles row is gone — the indicator selector and the
+         zone / BOS-CHoCH / FVG toggles live in a single "Layers"
+         icon menu at the right of the timeframe row. Same buttons,
+         same IDs, same behaviour, just tucked away so the chart
+         gets the space. The dropdown itself is a light card (like
+         the timeframe ⋯ menu) so the pills read exactly as before. */
+      .layers-wrap{position:relative;flex:none;}
+      .more-menu{
+        position:absolute;top:calc(100% + 6px);right:0;z-index:40;background:#fff;border:1px solid var(--line);
+        border-radius:12px;box-shadow:var(--shadow-md);padding:8px;display:none;min-width:220px;
+      }
+      .more-menu.open{display:block;}
+      .mm-label{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);padding:4px 8px 6px;}
+      .mm-label:not(:first-child){margin-top:6px;}
+      .ind-select{
+        border:1px solid var(--line);background:var(--panel);border-radius:8px;
+        padding:0 10px;font-size:13px;font-weight:600;color:var(--ink);
+        height:36px;min-height:36px;width:100%;transition:border-color .15s ease,box-shadow .15s ease;
+      }
+      .ind-select:hover{border-color:#cbd5e1;box-shadow:var(--shadow-sm);}
+      .tog{
+        border:1px solid transparent;background:transparent;border-radius:8px;
+        padding:0 10px;font-size:13px;font-weight:600;color:var(--ink-soft);
+        display:flex;width:100%;align-items:center;gap:8px;justify-content:flex-start;
+        transition:background .15s ease,color .15s ease;
+      }
+      .tog:hover{background:var(--chip);color:var(--ink);}
+      .tog::before{content:"";width:8px;height:8px;border-radius:50%;background:#c3ccd6;flex:none;}
+      .tog[aria-pressed="true"]{color:var(--ink);background:var(--chip);}
+      .tog[aria-pressed="true"]::before{background:#16a34a;}
+      /* VWAP mode: the Gold Bank toggles are Gold Bank things —
+         hidden while the VWAP overlay is on. The zone-break timer
+         keeps running underneath, so switching back restores the
+         alerts warm. The menu itself stays, so the selector that
+         switches back to Gold Bank is always reachable. */
+      body.vwap .tog{display:none;}
+      body.vwap .zone-alerts{display:none;}
+      /* VWAP mode runs on 5m only (2026-12-02): the strategy's lines
+         and signals are 5m data — on any other timeframe they draw as
+         flat stubs disconnected from the candles. Other timeframe
+         buttons are dimmed; setTF() also refuses the switch. */
+      body.vwap .tf-btn:not(.active),
+      body.vwap .tf-menu button:not(.active){ opacity:.35; }
+
       /* ---------- zone alerts (user, 2026-12-01) ----------
          Two things only: FRESH zones forming (listed, never an
          alert) and BROKEN zones (a confirmed close through the
          zone's far edge — the Pine's own "Absolute" mitigation).
          DEV ONLY: watched on 1m whatever timeframe the chart
-         shows. Hidden in fullscreen (chart only). */
-      .dev-pill{background:#dc2626;color:#fff;font-size:10px;font-weight:800;letter-spacing:.1em;border-radius:999px;padding:3px 9px;flex:none;box-shadow:var(--shadow-sm);}
+         shows. Hidden in fullscreen (chart only). The bell in the
+         command bar shows the broken count and opens/closes this
+         panel; the header row here does the same. */
       .zone-alerts{background:var(--panel);border-bottom:1px solid var(--line);}
-      .za-head{display:flex;align-items:center;gap:8px;padding:10px 14px;cursor:pointer;}
+      .za-head{display:flex;align-items:center;gap:8px;padding:8px 14px;cursor:pointer;}
       .za-title{font-size:12px;font-weight:800;letter-spacing:.08em;}
       .za-count{font-size:12px;font-weight:600;color:var(--ink-soft);}
       .za-count b.broken{color:var(--red);}
@@ -200,10 +287,10 @@
       .za-banner.near .za-x{color:#92400e;}
       .za-group-title.near{color:#b45309;}
       .za-row.near .za-time{color:#b45309;}
-      .za-body{padding:0 14px 12px;}
+      .za-body{padding:0 14px 10px;}
       .za-group-title{font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--ink-soft);margin:4px 0 4px;}
       .za-group-title.broken{color:var(--red);}
-      .za-row{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:12.5px;font-weight:600;border-top:1px solid var(--line);}
+      .za-row{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:12.5px;font-weight:600;border-top:1px solid var(--line);}
       .za-row:hover{background:#f8fafc;}
       .za-tf{background:var(--chip);border-radius:6px;padding:2px 7px;font-weight:800;font-size:11.5px;flex:none;}
       .za-side.demand{color:var(--green);}
@@ -215,42 +302,6 @@
       .za-empty{font-size:12.5px;color:var(--ink-soft);font-weight:500;padding:2px 0 4px;}
       body.fs .zone-alerts{display:none;}
       @media (max-width:760px){ .za-q{display:none;} }
-
-      /* ---------- indicator toggles ---------- */
-      .toggles{background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:8px 12px;flex-wrap:wrap;}
-      .toggles .lbl{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-soft);margin-right:2px;}
-      .tog{
-        border:1px solid var(--line);background:var(--panel);border-radius:999px;
-        padding:0 13px;font-size:12.5px;font-weight:600;color:var(--ink-soft);
-        display:inline-flex;align-items:center;gap:7px;transition:background .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease;
-      }
-      .tog:hover{border-color:#cbd5e1;color:var(--ink);}
-      .tog::before{content:"";width:8px;height:8px;border-radius:50%;background:#c3ccd6;}
-      .tog[aria-pressed="true"]{color:var(--ink);border-color:var(--ink);box-shadow:var(--shadow-sm);}
-      .tog[aria-pressed="true"]::before{background:#16a34a;}
-      .toggles .spacer{flex:1;}
-      /* ---------- indicator switcher (DEV, 2026-12-02) ----------
-         Same chart, two overlays: Gold Bank (the Pine port) or the
-         VWAP Pullback (strategy C-nobreak-70pct). The dropdown lives
-         with the indicator controls; Gold Bank is the default. */
-      .ind-select{
-        border:1px solid var(--line);background:var(--panel);border-radius:999px;
-        padding:0 10px;font-size:12.5px;font-weight:600;color:var(--ink);
-        height:38px;min-height:38px;flex:none;transition:border-color .15s ease,box-shadow .15s ease;
-      }
-      .ind-select:hover{border-color:#cbd5e1;box-shadow:var(--shadow-sm);}
-      /* VWAP mode: the Gold Bank toggles and the zone-alerts panel
-         are Gold Bank things — hidden while the VWAP overlay is on.
-         The zone-break timer keeps running underneath, so switching
-         back restores the alerts warm. */
-      body.vwap .tog{display:none;}
-      body.vwap .zone-alerts{display:none;}
-      /* VWAP mode runs on 5m only (2026-12-02): the strategy's lines
-         and signals are 5m data — on any other timeframe they draw as
-         flat stubs disconnected from the candles. Other timeframe
-         buttons are dimmed; setTF() also refuses the switch. */
-      body.vwap .tf-btn:not(.active),
-      body.vwap .tf-menu button:not(.active){ opacity:.35; }
 
       /* ---------- chart ---------- */
       #chart-wrap{position:relative;flex:1;min-height:0;background:#fff;}
@@ -330,89 +381,102 @@
         position:absolute;inset:0;z-index:8;display:none;align-items:center;justify-content:center;
         background:#fff;color:var(--ink-soft);font-size:14px;font-weight:600;text-align:center;padding:20px;
       }
-      footer{
-        background:var(--panel);border-top:1px solid var(--line);padding:8px 16px;
-        font-size:11.5px;letter-spacing:.01em;color:var(--ink-soft);display:flex;gap:8px;align-items:center;flex-wrap:wrap;
-      }
-      /* ---------- fullscreen: chart + timeframe bar only; header,
-         toggles and footer disappear, and in the trend strip only
-         the per-timeframe chips are hidden — the single OVERALL
+      /* ---------- fullscreen: chart + timeframe bar only; the header
+         row disappears, and in the trend strip only the
+         per-timeframe chips are hidden — the single OVERALL
          BUY/SELL chip stays on the right of the bar, beside the
          timeframe buttons and the GOLD BANK INDICATOR title.
          Exiting fullscreen removes .fs and restores the normal
          layout, full trend strip included. */
-      body.fs header, body.fs .toggles, body.fs footer{display:none;}
+      body.fs header{display:none;}
       body.fs .mtf-chip:not(.overall){display:none;}
       body.fs{background:#fff;}
       @media (max-width:560px){
-        .price{font-size:30px;}
+        .price{font-size:26px;}
         .mtf-chip{padding:0 8px;font-size:11px;}
         .tf-btn{padding:0 9px;min-width:2.3rem;font-size:13px;}
+        .range{display:none;}
       }
       /* Phone in fullscreen: one clean row — every control the same
          34px height, even 6px gaps, title centred in the space left
          between the timeframe group and the OVERALL chip. */
       @media (max-width:560px){
-        body.fs .tfbar{gap:6px;padding:8px 10px;}
+        body.fs .tfbar{gap:6px;padding:0 10px 8px;}
         body.fs .fs-title{font-size:13px;letter-spacing:.12em;}
         body.fs .mtf{gap:6px;}
         body.fs .mtf-chip{padding:0 8px;font-size:11px;height:34px;min-height:34px;}
         body.fs .tf-btn{padding:0 7px;min-width:2rem;height:34px;min-height:34px;}
         body.fs .tf-menu-btn{width:34px;height:34px;min-height:34px;}
       }
-      /* Normal view on a phone: decluttered (user, 2026-12-01 — the
-         top was "too busy"). The symbol subtitle no longer wraps
-         onto a second line, the trend strip shows only the OVERALL
-         chip (the per-timeframe chips were crowding the bar and
-         clipping off the right edge), and the indicator toggles
-         shrink to one small row. There is no footer any more. */
+      /* Normal view on a phone: the command bar stays two tight dark
+         rows — brand + price on the first, timeframes + OVERALL chip
+         on the second. The per-timeframe chips hide (OVERALL only),
+         the status text hides (the dot stays), and the day-range
+         slider hides on the smallest screens so the price never
+         wraps or clips. */
       @media (max-width:760px){
-        header{padding:10px 12px 12px;}
+        header{padding:8px 12px 6px;}
+        .head-row{gap:10px;}
         .sym{font-size:14px;white-space:nowrap;}
         .sym span{display:none;}
-        .icon-btn{height:32px;min-height:32px;padding:0 10px;font-size:12.5px;}
-        .card{margin-top:6px;}
-        .range{margin-top:8px;}
+        #statusText{display:none;}
+        .brand-mark{width:30px;height:30px;}
+        .price-block{gap:10px;}
+        .icon-btn{height:34px;min-height:34px;min-width:34px;padding:0 8px;}
         .mtf-chip:not(.overall){display:none;}
-        .toggles{flex-wrap:nowrap;gap:6px;padding:6px 10px;overflow-x:auto;scrollbar-width:none;}
-        .toggles::-webkit-scrollbar{display:none;}
-        .toggles .lbl{display:none;}
-        .tog{font-size:11.5px;padding:0 10px;height:30px;min-height:30px;gap:6px;white-space:nowrap;}
-        .ind-select{height:30px;min-height:30px;font-size:11.5px;padding:0 8px;}
-        .tog::before{width:7px;height:7px;}
+        .tfbar{padding:0 10px 8px;}
+        .more-menu{min-width:200px;}
       }
     </style>
   </head>
   <body>
     <header id="topbar">
       <div class="head-row">
-        <div class="sym">XAUUSD <span>· Gold vs US Dollar</span></div>
-        <span class="dev-pill" title="Development build — test features here, live page is untouched">DEV</span>
-        <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">Connecting…</span></div>
-        <div class="spacer"></div>
-        <button class="icon-btn" id="fsBtn" aria-label="Full screen" title="Full screen — chart and timeframes only"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>Full screen</button>
-      </div>
-      <div class="card" id="priceCard">
-        <div class="price-line">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1a1405" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17h18"/><path d="M5 17l1.5-6h11L19 17"/><path d="M8.5 11L10 5h4l1.5 6"/><path d="M12 5v6"/></svg></span>
+          <div class="sym">XAUUSD <span>· Gold vs US Dollar</span></div>
+          <span class="dev-pill" title="Development build — test features here, live page is untouched">DEV</span>
+          <span class="status"><span class="dot" id="statusDot"></span><span id="statusText">Connecting…</span></span>
+        </div>
+        <div class="price-block" id="priceCard">
           <div class="price" id="price">—</div>
           <div class="chg" id="chg">—</div>
+          <div class="range" id="rangeBox" style="display:none">
+            <div class="range-track"><div class="range-dot" id="rangeDot" style="left:50%"></div></div>
+            <div class="range-labels"><span>Low <b id="dayLow">—</b></span><span>Day range</span><span>High <b id="dayHigh">—</b></span></div>
+          </div>
         </div>
-        <div class="range" id="rangeBox" style="display:none">
-          <div class="range-track"><div class="range-dot" id="rangeDot" style="left:50%"></div></div>
-          <div class="range-labels"><span>Low <b id="dayLow">—</b></span><span>Day range</span><span>High <b id="dayHigh">—</b></span></div>
+        <div class="head-actions">
+          <button class="icon-btn bell" id="alertsBtn" aria-label="Zone alerts" title="Zone alerts — broken and fresh zones on 1m (DEV)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span class="bell-badge" id="alertsBadge" style="display:none">0</span></button>
+          <button class="icon-btn" id="fsBtn" aria-label="Full screen" title="Full screen — chart and timeframes only"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
         </div>
       </div>
     </header>
 
     <div class="tfbar" id="tfbar">
       <div class="tf-left">
+        <span id="miniPrice">—</span>
         <div id="tfBtns" style="display:flex;gap:6px;align-items:center;overflow:hidden;"></div>
         <button class="tf-menu-btn" id="tfMenuBtn" aria-label="All timeframes" aria-haspopup="true">⋯</button>
         <div class="tf-menu" id="tfMenu" role="menu"></div>
       </div>
       <div class="fs-title" id="fsTitle" title="Tap to exit full screen">GOLD BANK INDICATOR</div>
       <div class="mtf" id="mtf"></div>
-      <button class="collapse-btn" id="collapseBtn" aria-pressed="false" title="Collapse the top panel (price + indicators) for a bigger chart">⌄</button>
+      <div class="layers-wrap">
+        <button class="icon-btn" id="moreBtn" aria-label="Indicator controls" aria-haspopup="true" title="Indicator — Gold Bank / VWAP, zones, BOS/CHoCH, FVG"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2" fill="#0a1526"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2.2" fill="#0a1526"/></svg></button>
+        <div class="more-menu" id="moreMenu" role="menu">
+          <div class="mm-label">Indicator</div>
+          <select id="indSelect" class="ind-select" title="Indicator overlay — Gold Bank or VWAP Pullback">
+            <option value="goldbank">Gold Bank</option>
+            <option value="vwap">VWAP Pullback</option>
+          </select>
+          <div class="mm-label">Overlays</div>
+          <button class="tog" id="togZones" aria-pressed="true">Supply / Demand zones</button>
+          <button class="tog" id="togStruct" aria-pressed="false">BOS / CHoCH</button>
+          <button class="tog" id="togFvg" aria-pressed="false">FVG</button>
+        </div>
+      </div>
+      <button class="collapse-btn" id="collapseBtn" aria-pressed="false" title="Collapse the top panel (price + indicators) for a bigger chart"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
     </div>
 
     <div class="zone-alerts" id="zoneAlerts">
@@ -429,17 +493,6 @@
         <div class="za-group" id="zaBroken"></div>
         <div class="za-group" id="zaFresh"></div>
       </div>
-    </div>
-
-    <div class="toggles">
-      <span class="lbl">Indicator</span>
-      <select id="indSelect" class="ind-select" title="Indicator overlay — Gold Bank or VWAP Pullback">
-        <option value="goldbank">Gold Bank</option>
-        <option value="vwap">VWAP Pullback</option>
-      </select>
-      <button class="tog" id="togZones" aria-pressed="true">Supply / Demand zones</button>
-      <button class="tog" id="togStruct" aria-pressed="false">BOS / CHoCH</button>
-      <button class="tog" id="togFvg" aria-pressed="false">FVG</button>
     </div>
 
     <div id="chart-wrap">
@@ -508,9 +561,9 @@
         crosshair: { mode: LightweightCharts.CrosshairMode.Normal }
       });
       series = chart.addCandlestickSeries({
-        upColor:"#2563eb", downColor:"#dc2626",
+        upColor:"#16a34a", downColor:"#dc2626",
         borderVisible:false,
-        wickUpColor:"#2563eb", wickDownColor:"#dc2626"
+        wickUpColor:"#16a34a", wickDownColor:"#dc2626"
       });
       chart.timeScale().subscribeVisibleLogicalRangeChange(function(){ requestRender(); });
       chart.subscribeCrosshairMove(function(param){
@@ -719,6 +772,7 @@
       if (!state.quote) return;
       var mid = state.quote.mid;
       $("price").textContent = fmt(mid);
+      $("miniPrice").textContent = fmt(mid);
       var chg = $("chg");
       if (state.day && state.day.prevClose) {
         var diff = mid - state.day.prevClose;
@@ -738,7 +792,7 @@
       if (lastPriceLine) {
         lastPriceLine.applyOptions({ price: mid });
       } else {
-        lastPriceLine = series.createPriceLine({ price: mid, color: "#2563eb", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: "" });
+        lastPriceLine = series.createPriceLine({ price: mid, color: "#d97706", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: "" });
       }
     }
 
@@ -1893,6 +1947,8 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
       $("zaCount").innerHTML = (broken.length || fresh.length)
         ? '<b class="broken">' + broken.length + ' broken</b> · <b class="fresh">' + fresh.length + ' fresh</b>'
         : 'Watching 1m (DEV)';
+      var badge = $("alertsBadge");
+      if (badge) { badge.textContent = broken.length; badge.style.display = broken.length ? "flex" : "none"; }
       var nh = "";
       if (near.length) {
         nh = '<div class="za-group-title near">APPROACHING — READY GUYS</div>';
@@ -1911,12 +1967,14 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
       $("zaFresh").innerHTML = fresh.length ? zoneGroupHtml("FRESH ZONES", fresh, false)
         : '<div class="za-empty">No broken or fresh zones yet — watching 1m (DEV).</div>';
     }
-    $("zaHead").addEventListener("click", function(){
+    function toggleZaBody(){
       var body = $("zaBody");
       var hidden = body.style.display === "none";
       body.style.display = hidden ? "" : "none";
       $("zaToggle").textContent = hidden ? "⌃" : "⌄";
-    });
+    }
+    $("zaHead").addEventListener("click", toggleZaBody);
+    $("alertsBtn").addEventListener("click", toggleZaBody);
     renderZoneAlerts();
 
     /* ================= candle countdown ================= */
@@ -1962,6 +2020,8 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
     });
     $("tfMenuBtn").addEventListener("click", function(e){ e.stopPropagation(); tfMenu.classList.toggle("open"); });
     document.addEventListener("click", function(e){ if (!tfMenu.contains(e.target)) tfMenu.classList.remove("open"); });
+    $("moreBtn").addEventListener("click", function(e){ e.stopPropagation(); $("moreMenu").classList.toggle("open"); });
+    document.addEventListener("click", function(e){ if (!$("moreMenu").contains(e.target)) $("moreMenu").classList.remove("open"); });
 
     function setTF(tf){
       // VWAP mode runs on 5m only (2026-12-02): the strategy's lines
@@ -2097,7 +2157,6 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
     $("collapseBtn").addEventListener("click", function(){
       var on = document.body.classList.toggle("collapsed");
       this.setAttribute("aria-pressed", on ? "true" : "false");
-      this.textContent = on ? "⌃" : "⌄";
       resizeChart();
       fitTfBar();
     });
