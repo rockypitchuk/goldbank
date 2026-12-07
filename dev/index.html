@@ -8,7 +8,7 @@
     <title>Live Gold Chart — XAUUSD</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
     <style>
       :root{
@@ -20,91 +20,106 @@
            not CSS — stayed light. This opts the page out of
            forced darkening entirely. */
         color-scheme:light only;
-        --ink:#14202e;
-        --ink-soft:#5b6b7c;
-        --line:#dde4ec;
+        --ink:#0e1b2c;
+        --ink-soft:#64748b;
+        --line:#e3e8ef;
         --panel:#ffffff;
-        --page:#f2f5f8;
+        --page:#edf0f4;
         --blue:#2563eb;
         --red:#dc2626;
         --green:#15803d;
         --amber:#b45309;
         --chip:#eef2f7;
-        --label-font:600 11px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+        --green-tint:#e7f6ec;
+        --red-tint:#fdecec;
+        --shadow-sm:0 1px 2px rgba(14,27,44,.06),0 1px 3px rgba(14,27,44,.08);
+        --shadow-md:0 10px 28px rgba(14,27,44,.16);
+        --font-ui:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+        --label-font:600 11px/1.35 var(--font-ui);
       }
       *{box-sizing:border-box;}
       html,body{height:100%;}
       html{overflow-x:hidden;}
       body{
         margin:0;background:var(--page);color:var(--ink);
-        font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+        font-family:var(--font-ui);
+        -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
         display:flex;flex-direction:column;height:100dvh;overflow:hidden;
       }
       button{font:inherit;cursor:pointer;}
       button,[role="button"]{min-height:2.25rem;}
+      button:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
 
       /* ---------- header / price card ---------- */
-      header{background:var(--panel);border-bottom:1px solid var(--line);padding:10px 14px 12px;}
+      header{background:var(--panel);border-bottom:1px solid var(--line);padding:12px 16px 14px;box-shadow:0 1px 2px rgba(14,27,44,.04);}
       .head-row{display:flex;align-items:center;gap:10px;}
-      .sym{font-size:15px;font-weight:700;letter-spacing:.01em;}
-      .sym span{color:var(--ink-soft);font-weight:600;}
+      .sym{font-size:15px;font-weight:800;letter-spacing:.01em;}
+      .sym span{color:var(--ink-soft);font-weight:500;}
       .status{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--ink-soft);}
       .dot{width:8px;height:8px;border-radius:50%;background:#c3ccd6;flex:none;}
-      .dot.live{background:#16a34a;}
+      .dot.live{background:#16a34a;animation:pulse 2.4s ease-in-out infinite;}
+      @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(22,163,74,.35);}50%{box-shadow:0 0 0 5px rgba(22,163,74,0);}}
       .dot.paused{background:var(--amber);}
       .dot.off{background:var(--red);}
       .spacer{flex:1;}
       .icon-btn{
-        border:1px solid var(--line);background:var(--panel);border-radius:8px;
+        border:1px solid var(--line);background:var(--panel);border-radius:10px;
         height:2.25rem;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;gap:7px;
-        color:var(--ink);font-size:13px;font-weight:700;line-height:1;white-space:nowrap;
+        color:var(--ink);font-size:13px;font-weight:600;line-height:1;white-space:nowrap;
+        transition:background .15s ease,border-color .15s ease,box-shadow .15s ease;
       }
+      .icon-btn:hover{background:var(--chip);border-color:#cbd5e1;box-shadow:var(--shadow-sm);}
       .icon-btn svg{flex:none;}
-      .card{margin-top:8px;}
+      .card{margin-top:10px;}
       .price-line{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;}
-      .price{font-size:34px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;}
-      .chg{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;padding:3px 9px;border-radius:999px;background:var(--chip);}
-      .chg.up{color:var(--green);}
-      .chg.down{color:var(--red);}
+      .price{font-size:36px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1;}
+      .chg{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;padding:4px 10px;border-radius:999px;background:var(--chip);}
+      .chg.up{color:var(--green);background:var(--green-tint);}
+      .chg.down{color:var(--red);background:var(--red-tint);}
       .chg small{font-weight:600;color:var(--ink-soft);margin-left:5px;}
-      .range{margin-top:10px;max-width:560px;}
-      .range-track{position:relative;height:6px;border-radius:3px;background:linear-gradient(90deg,#93c5fd,#2563eb);}
+      .range{margin-top:12px;max-width:560px;}
+      .range-track{position:relative;height:6px;border-radius:3px;background:linear-gradient(90deg,#bfdbfe,#2563eb);}
       .range-dot{
         position:absolute;top:50%;width:14px;height:14px;border-radius:50%;
         background:#fff;border:3px solid var(--ink);transform:translate(-50%,-50%);
-        box-shadow:0 1px 3px rgba(20,32,46,.35);
+        box-shadow:0 1px 4px rgba(14,27,44,.4);
       }
-      .range-labels{display:flex;justify-content:space-between;margin-top:5px;font-size:12px;color:var(--ink-soft);font-variant-numeric:tabular-nums;}
-      .range-labels b{color:var(--ink);font-weight:600;}
+      .range-labels{display:flex;justify-content:space-between;margin-top:6px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-soft);font-variant-numeric:tabular-nums;}
+      .range-labels b{color:var(--ink);font-weight:700;letter-spacing:0;text-transform:none;font-size:12px;}
 
       /* ---------- timeframe bar + MTF strip ---------- */
       .tfbar{
         background:var(--panel);border-bottom:1px solid var(--line);
-        display:flex;align-items:center;gap:8px;padding:8px 12px;position:relative;flex-wrap:nowrap;
+        display:flex;align-items:center;gap:10px;padding:8px 14px;position:relative;flex-wrap:nowrap;
       }
       .tf-btn{
         border:1px solid transparent;background:transparent;color:var(--ink-soft);
-        font-weight:700;font-size:13.5px;border-radius:9px;padding:0 12px;min-width:2.6rem;
+        font-weight:600;font-size:13.5px;border-radius:10px;padding:0 12px;min-width:2.6rem;
         height:38px;min-height:38px;display:inline-flex;align-items:center;justify-content:center;line-height:1;
+        transition:background .15s ease,color .15s ease,box-shadow .15s ease;
       }
-      .tf-btn.active{background:var(--ink);color:#fff;}
-      .tf-menu-btn{border:1px solid var(--line);background:var(--panel);border-radius:9px;width:38px;height:38px;min-height:38px;font-weight:700;font-size:16px;color:var(--ink-soft);flex:none;display:inline-flex;align-items:center;justify-content:center;line-height:1;}
+      .tf-btn:hover{background:var(--chip);color:var(--ink);}
+      .tf-btn.active{background:var(--ink);color:#fff;box-shadow:var(--shadow-sm);}
+      .tf-menu-btn{border:1px solid var(--line);background:var(--panel);border-radius:10px;width:38px;height:38px;min-height:38px;font-weight:700;font-size:16px;color:var(--ink-soft);flex:none;display:inline-flex;align-items:center;justify-content:center;line-height:1;transition:background .15s ease,border-color .15s ease;}
+      .tf-menu-btn:hover{background:var(--chip);border-color:#cbd5e1;}
       /* Collapse option for the whole top panel (user, 2026-12-01:
          on the tablet the price header + timeframe bar + toggles
          take a lot of vertical space). The button lives at the
          right end of the timeframe bar, which stays on screen, so
          the panel can always be brought back with the same tap.
          Hidden in fullscreen, where the header is already gone. */
-      .collapse-btn{border:1px solid var(--line);background:var(--panel);border-radius:9px;width:38px;height:38px;min-height:38px;font-weight:700;font-size:17px;color:var(--ink-soft);flex:none;display:inline-flex;align-items:center;justify-content:center;line-height:1;cursor:pointer;}
+      .collapse-btn{border:1px solid var(--line);background:var(--panel);border-radius:10px;width:38px;height:38px;min-height:38px;font-weight:700;font-size:17px;color:var(--ink-soft);flex:none;display:inline-flex;align-items:center;justify-content:center;line-height:1;cursor:pointer;transition:background .15s ease,border-color .15s ease;}
+      .collapse-btn:hover{background:var(--chip);border-color:#cbd5e1;}
       body.fs .collapse-btn{display:none;}
       body.collapsed header{display:none;}
       body.collapsed .toggles{display:none;}
       .tf-menu{
         position:absolute;top:calc(100% + 4px);left:10px;z-index:40;background:#fff;border:1px solid var(--line);
-        border-radius:10px;box-shadow:0 10px 28px rgba(20,32,46,.18);padding:6px;display:none;min-width:150px;
+        border-radius:12px;box-shadow:var(--shadow-md);padding:6px;display:none;min-width:150px;
       }
       .tf-menu.open{display:block;}
-      .tf-menu button{display:flex;width:100%;align-items:center;justify-content:space-between;border:0;background:transparent;border-radius:6px;padding:0 10px;font-weight:600;font-size:13px;color:var(--ink);}
+      .tf-menu button{display:flex;width:100%;align-items:center;justify-content:space-between;border:0;background:transparent;border-radius:8px;padding:0 10px;font-weight:600;font-size:13px;color:var(--ink);}
+      .tf-menu button:hover{background:var(--chip);}
       .tf-menu button.active{background:var(--chip);}
       .tf-left{display:flex;gap:6px;align-items:center;flex:none;}
       .mtf{display:flex;align-items:center;gap:6px;margin-left:auto;flex:none;overflow:hidden;}
@@ -126,8 +141,8 @@
       /* Fullscreen only: indicator name in the timeframe bar, in normal
          flow between the timeframe buttons (left) and the trend strip
          (right) — never absolutely positioned, so it can never overlap
-         the chips. It is set in Oswald, a condensed face, so it stays
-         narrow enough to fit on a phone in fullscreen; it is never
+         the chips. It is set in Inter ExtraBold with wide tracking, so
+         it stays narrow enough to fit on a phone in fullscreen; it is never
          hidden. The title takes the free space between the timeframe
          group (left) and the trend strip (right) with its text
          centred, so the row reads as three tidy groups. fitTfBar() picks how many timeframe buttons show
@@ -137,22 +152,22 @@
       .fs-title{display:none;}
       body.fs .fs-title{
         display:block;justify-self:center;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:center;
-        font-family:"Oswald","Arial Narrow","Helvetica Neue Condensed",sans-serif;
-        font-size:16px;font-weight:700;letter-spacing:.06em;color:#000;white-space:nowrap;line-height:1;
+        font-family:var(--font-ui);
+        font-size:15px;font-weight:800;letter-spacing:.14em;color:var(--ink);white-space:nowrap;line-height:1;
         cursor:pointer;
       }
       .mtf-chip{
         display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:11.5px;font-weight:700;
-        background:var(--chip);border-radius:999px;padding:0 10px;height:38px;min-height:38px;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1;
+        background:var(--chip);border:1px solid transparent;border-radius:999px;padding:0 10px;height:38px;min-height:38px;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1;
       }
       .mtf-chip .arr{font-size:10px;}
-      .mtf-chip.up{color:var(--green);}
-      .mtf-chip.down{color:var(--red);}
+      .mtf-chip.up{color:var(--green);background:var(--green-tint);}
+      .mtf-chip.down{color:var(--red);background:var(--red-tint);}
       .mtf-chip.flat{color:var(--ink-soft);}
-      .mtf-chip.overall{background:var(--ink);color:#fff;}
-      .mtf-chip.overall.up{background:var(--green);}
+      .mtf-chip.overall{background:var(--ink);color:#fff;box-shadow:var(--shadow-sm);}
+      .mtf-chip.overall.up{background:#16a34a;}
       .mtf-chip.overall.down{background:var(--red);}
-      .mtf-chip.overall.flat{background:var(--chip);color:var(--ink-soft);}
+      .mtf-chip.overall.flat{background:var(--chip);color:var(--ink-soft);box-shadow:none;}
       /* Narrow screens: the full "OVERALL BUY/SELL" chip was clipped,
          leaving "OVERALL" with the value cut off. Drop the word and
          show just BUY / SELL (colour unchanged) so the signal fits.
@@ -167,49 +182,51 @@
          zone's far edge — the Pine's own "Absolute" mitigation).
          DEV ONLY: watched on 1m whatever timeframe the chart
          shows. Hidden in fullscreen (chart only). */
-      .dev-pill{background:#dc2626;color:#fff;font-size:10px;font-weight:800;letter-spacing:.08em;border-radius:999px;padding:3px 8px;flex:none;}
+      .dev-pill{background:#dc2626;color:#fff;font-size:10px;font-weight:800;letter-spacing:.1em;border-radius:999px;padding:3px 9px;flex:none;box-shadow:var(--shadow-sm);}
       .zone-alerts{background:var(--panel);border-bottom:1px solid var(--line);}
-      .za-head{display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer;}
-      .za-title{font-size:12.5px;font-weight:800;letter-spacing:.05em;}
-      .za-count{font-size:12px;font-weight:700;color:var(--ink-soft);}
+      .za-head{display:flex;align-items:center;gap:8px;padding:10px 14px;cursor:pointer;}
+      .za-title{font-size:12px;font-weight:800;letter-spacing:.08em;}
+      .za-count{font-size:12px;font-weight:600;color:var(--ink-soft);}
       .za-count b.broken{color:var(--red);}
       .za-count b.fresh{color:var(--green);}
       .za-head .spacer{flex:1;}
       .za-toggle{font-size:16px;font-weight:700;color:var(--ink-soft);}
-      .za-banner{display:none;align-items:flex-start;gap:8px;margin:0 12px 10px;padding:9px 10px;background:#fef2f2;border:1px solid #fecaca;border-radius:9px;font-size:13px;font-weight:600;color:#7f1d1d;}
+      .za-banner{display:none;align-items:flex-start;gap:8px;margin:0 14px 10px;padding:10px 12px;background:#fef2f2;border:1px solid #fecaca;border-left:3px solid var(--red);border-radius:10px;font-size:13px;font-weight:600;color:#7f1d1d;box-shadow:var(--shadow-sm);}
       .za-warn{font-size:15px;flex:none;}
       .za-x{margin-left:auto;border:0;background:transparent;font-size:14px;font-weight:700;color:#7f1d1d;padding:0 2px;min-height:0;flex:none;}
       /* Batch 2026-12-02 item 2: proximity ("about to touch") alert —
          amber, distinct from the red broken banner. */
-      .za-banner.near{background:#fffbeb;border-color:#fde68a;color:#92400e;}
+      .za-banner.near{background:#fffbeb;border-color:#fde68a;border-left-color:#d97706;color:#92400e;}
       .za-banner.near .za-x{color:#92400e;}
       .za-group-title.near{color:#b45309;}
       .za-row.near .za-time{color:#b45309;}
-      .za-body{padding:0 12px 10px;}
-      .za-group-title{font-size:11px;font-weight:800;letter-spacing:.05em;color:var(--ink-soft);margin:2px 0 4px;}
+      .za-body{padding:0 14px 12px;}
+      .za-group-title{font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--ink-soft);margin:4px 0 4px;}
       .za-group-title.broken{color:var(--red);}
-      .za-row{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:12.5px;font-weight:600;border-top:1px solid var(--line);}
+      .za-row{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:12.5px;font-weight:600;border-top:1px solid var(--line);}
+      .za-row:hover{background:#f8fafc;}
       .za-tf{background:var(--chip);border-radius:6px;padding:2px 7px;font-weight:800;font-size:11.5px;flex:none;}
       .za-side.demand{color:var(--green);}
       .za-side.supply{color:var(--red);}
       .za-range{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap;}
-      .za-q{color:var(--ink-soft);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+      .za-q{color:var(--ink-soft);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
       .za-time{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:700;color:var(--ink-soft);white-space:nowrap;flex:none;}
       .za-row.broken .za-time{color:var(--red);}
-      .za-empty{font-size:12.5px;color:var(--ink-soft);font-weight:600;padding:2px 0 4px;}
+      .za-empty{font-size:12.5px;color:var(--ink-soft);font-weight:500;padding:2px 0 4px;}
       body.fs .zone-alerts{display:none;}
       @media (max-width:760px){ .za-q{display:none;} }
 
       /* ---------- indicator toggles ---------- */
-      .toggles{background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:6px 10px;flex-wrap:wrap;}
-      .toggles .lbl{font-size:12px;font-weight:700;color:var(--ink-soft);margin-right:2px;}
+      .toggles{background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:8px 12px;flex-wrap:wrap;}
+      .toggles .lbl{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-soft);margin-right:2px;}
       .tog{
         border:1px solid var(--line);background:var(--panel);border-radius:999px;
-        padding:0 13px;font-size:12.5px;font-weight:700;color:var(--ink-soft);
-        display:inline-flex;align-items:center;gap:7px;
+        padding:0 13px;font-size:12.5px;font-weight:600;color:var(--ink-soft);
+        display:inline-flex;align-items:center;gap:7px;transition:background .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease;
       }
+      .tog:hover{border-color:#cbd5e1;color:var(--ink);}
       .tog::before{content:"";width:8px;height:8px;border-radius:50%;background:#c3ccd6;}
-      .tog[aria-pressed="true"]{color:var(--ink);border-color:var(--ink);}
+      .tog[aria-pressed="true"]{color:var(--ink);border-color:var(--ink);box-shadow:var(--shadow-sm);}
       .tog[aria-pressed="true"]::before{background:#16a34a;}
       .toggles .spacer{flex:1;}
       /* ---------- indicator switcher (DEV, 2026-12-02) ----------
@@ -218,9 +235,10 @@
          with the indicator controls; Gold Bank is the default. */
       .ind-select{
         border:1px solid var(--line);background:var(--panel);border-radius:999px;
-        padding:0 10px;font-size:12.5px;font-weight:700;color:var(--ink);
-        height:38px;min-height:38px;flex:none;
+        padding:0 10px;font-size:12.5px;font-weight:600;color:var(--ink);
+        height:38px;min-height:38px;flex:none;transition:border-color .15s ease,box-shadow .15s ease;
       }
+      .ind-select:hover{border-color:#cbd5e1;box-shadow:var(--shadow-sm);}
       /* VWAP mode: the Gold Bank toggles and the zone-alerts panel
          are Gold Bank things — hidden while the VWAP overlay is on.
          The zone-break timer keeps running underneath, so switching
@@ -265,7 +283,8 @@
       #ohlc{
         position:absolute;left:10px;top:8px;z-index:6;pointer-events:none;
         font-size:12px;font-weight:600;color:var(--ink-soft);font-variant-numeric:tabular-nums;
-        background:rgba(255,255,255,.75);padding:2px 6px;border-radius:5px;display:none;
+        background:rgba(255,255,255,.88);border:1px solid var(--line);padding:3px 8px;border-radius:6px;display:none;
+        box-shadow:var(--shadow-sm);backdrop-filter:blur(4px);
       }
       /* VWAP legend (DEV 2026-12-02): which line is which, top-left of
          the chart, VWAP mode only. The crosshair OHLC readout drops
@@ -278,7 +297,8 @@
       body.vwap #ohlc{top:60px;}
       #vwapLegend .lg{
         display:inline-flex;align-items:center;gap:5px;
-        background:rgba(255,255,255,.8);padding:2px 6px;border-radius:5px;
+        background:rgba(255,255,255,.88);border:1px solid var(--line);padding:3px 8px;border-radius:6px;
+        box-shadow:var(--shadow-sm);
       }
       #vwapLegend i{display:inline-block;width:14px;height:3px;border-radius:2px;}
       /* Latest-signal readout (DEV 2026-12-02): the newest VWAP
@@ -292,27 +312,27 @@
       #vwapSignal{
         position:absolute;left:10px;top:34px;z-index:6;pointer-events:none;
         display:none;font:var(--label-font);font-weight:700;white-space:nowrap;
-        font-variant-numeric:tabular-nums;background:rgba(255,255,255,.85);
-        padding:3px 8px;border-radius:5px;
+        font-variant-numeric:tabular-nums;background:rgba(255,255,255,.9);
+        border:1px solid var(--line);padding:4px 9px;border-radius:6px;box-shadow:var(--shadow-sm);
       }
       body.vwap #vwapSignal{display:block;}
       #countdown{
         position:absolute;top:6px;right:4px;z-index:7;pointer-events:none;
-        min-width:60px;text-align:center;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;
-        background:var(--ink);color:#fff;border-radius:5px;padding:4px 6px;display:none;
+        min-width:60px;text-align:center;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.02em;
+        background:var(--ink);color:#fff;border-radius:6px;padding:5px 8px;display:none;box-shadow:var(--shadow-sm);
       }
       #paused{
         position:absolute;top:6px;right:4px;z-index:7;pointer-events:none;
-        font-size:11.5px;font-weight:800;letter-spacing:.06em;
-        background:var(--amber);color:#fff;border-radius:5px;padding:5px 8px;display:none;
+        font-size:11.5px;font-weight:800;letter-spacing:.07em;
+        background:var(--amber);color:#fff;border-radius:6px;padding:6px 9px;display:none;box-shadow:var(--shadow-sm);
       }
       #empty{
         position:absolute;inset:0;z-index:8;display:none;align-items:center;justify-content:center;
         background:#fff;color:var(--ink-soft);font-size:14px;font-weight:600;text-align:center;padding:20px;
       }
       footer{
-        background:var(--panel);border-top:1px solid var(--line);padding:6px 14px;
-        font-size:11.5px;color:var(--ink-soft);display:flex;gap:8px;align-items:center;flex-wrap:wrap;
+        background:var(--panel);border-top:1px solid var(--line);padding:8px 16px;
+        font-size:11.5px;letter-spacing:.01em;color:var(--ink-soft);display:flex;gap:8px;align-items:center;flex-wrap:wrap;
       }
       /* ---------- fullscreen: chart + timeframe bar only; header,
          toggles and footer disappear, and in the trend strip only
@@ -325,7 +345,7 @@
       body.fs .mtf-chip:not(.overall){display:none;}
       body.fs{background:#fff;}
       @media (max-width:560px){
-        .price{font-size:28px;}
+        .price{font-size:30px;}
         .mtf-chip{padding:0 8px;font-size:11px;}
         .tf-btn{padding:0 9px;min-width:2.3rem;font-size:13px;}
       }
@@ -334,7 +354,7 @@
          between the timeframe group and the OVERALL chip. */
       @media (max-width:560px){
         body.fs .tfbar{gap:6px;padding:8px 10px;}
-        body.fs .fs-title{font-size:14px;letter-spacing:.05em;}
+        body.fs .fs-title{font-size:13px;letter-spacing:.12em;}
         body.fs .mtf{gap:6px;}
         body.fs .mtf-chip{padding:0 8px;font-size:11px;height:34px;min-height:34px;}
         body.fs .tf-btn{padding:0 7px;min-width:2rem;height:34px;min-height:34px;}
@@ -347,7 +367,7 @@
          clipping off the right edge), and the indicator toggles
          shrink to one small row. There is no footer any more. */
       @media (max-width:760px){
-        header{padding:8px 12px 10px;}
+        header{padding:10px 12px 12px;}
         .sym{font-size:14px;white-space:nowrap;}
         .sym span{display:none;}
         .icon-btn{height:32px;min-height:32px;padding:0 10px;font-size:12.5px;}
@@ -481,7 +501,7 @@
         return;
       }
       chart = LightweightCharts.createChart($("chart"), {
-        layout: { background:{ type:"solid", color:"#ffffff" }, textColor:"#5b6b7c", fontSize:12 },
+        layout: { background:{ type:"solid", color:"#ffffff" }, textColor:"#64748b", fontSize:12, fontFamily:"'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" },
         grid: { vertLines:{ visible:false }, horzLines:{ visible:false } },
         rightPriceScale: { borderVisible:false },
         timeScale: { borderVisible:false, timeVisible:true, secondsVisible:false },
@@ -1392,26 +1412,60 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
       var used = {};
       function X(t){ var x = ts.timeToCoordinate(t); return x == null ? null : x; }
       function Y(p){ var y = series.priceToCoordinate(p); return y == null ? null : y; }
+      // Bar spacing in px (one bar slot) and the last bar's x, shared by
+      // every overlay branch. From the visible logical range — always
+      // valid, even when the last bars have scrolled off-screen —
+      // falling back to the last two bars' pixel gap.
+      var lastC = state.candles[state.candles.length - 1];
+      var prevC = state.candles[state.candles.length - 2];
+      var xLast = lastC ? X(lastC.time) : null;
+      var barSpacing = 0;
+      try {
+        var vr = ts.getVisibleLogicalRange();
+        if (vr && vr.to > vr.from) barSpacing = paneW / (vr.to - vr.from);
+      } catch(e){}
+      if (!barSpacing && lastC && prevC) {
+        var xa = X(prevC.time);
+        if (xa != null && xLast != null) barSpacing = Math.max(0, xLast - xa);
+      }
+      // A zone/FVG starts at its anchor bar's LEFT edge (Pine: the box
+      // covers its first bar). timeToCoordinate returns the bar CENTRE,
+      // so a left edge at X(bar) sits half a bar too far right — an
+      // offset that grows in px as you zoom in, which reads as the zone
+      // shifting off its candle. edgeX returns the bar's left edge.
+      function edgeX(x){ return Math.max(0, x - barSpacing / 2); }
+      // Centre a zone/FVG label on the midpoint between its start bar
+      // and the last bar — a point on the bar grid, so the label moves
+      // WITH the candles while zooming/panning instead of sliding at
+      // half speed (the old code centred it in the visible slice to
+      // the pane edge, whose centre is not a bar at all). If that
+      // midpoint has left the pane, pin the label just inside the edge
+      // rather than letting it slide off or drift.
+      function anchorLabel(el, x1, left){
+        var lb = el.firstChild;
+        if (!lb) return;
+        var mid = (xLast != null) ? (x1 + xLast) / 2 : paneW / 2;
+        var lc = mid - left;
+        if (mid < 0 || mid > paneW) {
+          var w = lb.offsetWidth || 0;
+          var lo = w / 2 + 2, hi = paneW - w / 2 - 2;
+          if (hi < lo) lo = hi = paneW / 2;
+          lc = Math.max(lo, Math.min(hi, mid)) - left;
+        }
+        lb.style.left = lc + "px";
+      }
 
       if (state.indicator === "goldbank" && state.showZones) {
         // Bar spacing in px, for the activity-bar lengths (Pine draws
         // them in bar units: blVP / brVP).
-        var lastC = state.candles[state.candles.length - 1];
-        var prevC = state.candles[state.candles.length - 2];
-        var xLast = lastC ? X(lastC.time) : null;
-        var barSpacing = 0;
-        if (lastC && prevC) {
-          var xa = X(prevC.time);
-          if (xa != null && xLast != null) barSpacing = Math.max(0, xLast - xa);
-        }
         state.zones.forEach(function(z, i){
           var key = "z" + z.side + i;
           var x1 = X(z.time); if (x1 == null) return;
           var yT = Y(z.top), yB = Y(z.bottom), yM = Y(z.avg); if (yT == null || yB == null || yM == null) return;
-          if (x1 > paneW || yB < 0 || yT > paneH) return;
+          var left = edgeX(x1);
+          if (left >= paneW || yB < 0 || yT > paneH) return;
           used[key] = 1;
           var el = getEl(key, "zone");
-          var left = Math.max(0, x1);
           el.style.display = "";
           el.style.left = left + "px";
           el.style.top = yT + "px";
@@ -1462,6 +1516,10 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
           var sig = "L|" + z.side + "|" + z.quality + "|" + z.volume + "|" + z.volPct + "|" + z.taps + "|" + lfs;
           var html = '<div class="zlabel"' + lfs + '><span class="q"' + qfs + '>' + z.quality + '</span> <span class="m">· Vol ' + fmt(z.volume, 0) + " · " + z.volPct + "% · TAP " + z.taps + "</span></div>";
           setLabel(el, sig, html);
+          // Label anchored to the bar grid (see anchorLabel above):
+          // at the live edge this sits ~2 bars left of the old centred
+          // position; same text, same size.
+          anchorLabel(el, x1, left);
         });
       }
       if (state.indicator === "goldbank" && state.showFvg) {
@@ -1469,10 +1527,10 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
           var key = "f" + i;
           var x1 = X(g.time); if (x1 == null) return;
           var yT = Y(g.top), yB = Y(g.bottom); if (yT == null || yB == null) return;
-          if (x1 > paneW || yB < 0 || yT > paneH) return;
+          var left = edgeX(x1);
+          if (left >= paneW || yB < 0 || yT > paneH) return;
           used[key] = 1;
           var el = getEl(key, "zone");
-          var left = Math.max(0, x1);
           el.style.display = "";
           el.style.left = left + "px";
           el.style.top = yT + "px";
@@ -1485,6 +1543,8 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
           var fh = yB - yT;
           var ffs = fh >= 14 ? "" : (fh >= 8 ? ' style="font-size:9px"' : ' style="font-size:8px"');
           setLabel(el, "F|" + g.dir + "|" + ffs, '<div class="zlabel fvg"' + ffs + '>' + (g.dir === 1 ? "FVG BULL" : "FVG BEAR") + "</div>");
+          // Same label anchoring as zones (see anchorLabel above).
+          anchorLabel(el, x1, left);
         });
       }
       if (state.indicator === "goldbank" && state.showStruct) {
@@ -1492,14 +1552,15 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
           var key = "s" + i, keyL = "sl" + i;
           var x1 = X(ev.t1), x2 = X(ev.t2), y = Y(ev.level);
           if (x1 == null || x2 == null || y == null) return;
-          if (x2 < 0 || x1 > paneW || y < 0 || y > paneH) return;
+          var x1e = edgeX(x1);
+          if (x2 < 0 || x1e >= paneW || y < 0 || y > paneH) return;
           used[key] = 1; used[keyL] = 1;
           var col = ev.dir === 1 ? "#15803d" : "#dc2626";
           var ln = getEl(key, "hline");
           ln.style.display = "";
-          ln.style.left = Math.max(0, x1) + "px";
+          ln.style.left = x1e + "px";
           ln.style.top = y + "px";
-          ln.style.width = Math.max(0, Math.min(paneW, x2) - Math.max(0, x1)) + "px";
+          ln.style.width = Math.max(0, Math.min(paneW, x2) - x1e) + "px";
           if (ln._col !== col) { ln._col = col; ln.style.borderTopColor = col; }
           var tg = getEl(keyL, "tag");
           tg.style.display = "";
@@ -1926,7 +1987,7 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
       // title. The previous code subtracted those elements' measured
       // widths, and on a phone entering fullscreen (rotation, the
       // strip reflowing as its per-timeframe chips hide, the
-      // condensed title font still loading) a measurement taken
+      // title font still loading) a measurement taken
       // mid-transition could leave nearly every timeframe hidden
       // under the ⋯ menu even though the settled layout had room
       // for them — the "timeframes are gone" failure. The tiers are
