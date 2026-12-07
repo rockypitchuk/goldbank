@@ -8,7 +8,7 @@
     <title>Live Gold Chart — XAUUSD</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
     <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
     <style>
       :root{
@@ -34,7 +34,12 @@
         --red-tint:#fdecec;
         --shadow-sm:0 1px 2px rgba(14,27,44,.06),0 1px 3px rgba(14,27,44,.08);
         --shadow-md:0 10px 28px rgba(14,27,44,.16);
-        --font-ui:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+        --font-ui:"Manrope",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+        /* Display face for the price, brand and fullscreen title —
+           Space Grotesk is visibly different from Inter/Manrope
+           (quirky geometric letterforms, fixed-width figures, so
+           the price never jitters as digits change). */
+        --font-display:"Space Grotesk","Manrope",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
         --label-font:600 11px/1.35 var(--font-ui);
         /* Command bar (dark navy + gold): the single top bar is one
            continuous dark strip — header row + timeframe row fused,
@@ -59,6 +64,10 @@
         font-family:var(--font-ui);
         -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
         display:flex;flex-direction:column;height:100dvh;overflow:hidden;
+        /* Bottom safe-area: with viewport-fit=cover the page extends
+           under the Android gesture bar; inset the flex column so the
+           chart's time scale never slides under it. */
+        padding-bottom:env(safe-area-inset-bottom,0px);
       }
       button{font:inherit;cursor:pointer;}
       button,[role="button"]{min-height:2.25rem;}
@@ -67,7 +76,13 @@
       /* ---------- command bar: header row (brand + price + actions) ---------- */
       header{
         background:linear-gradient(180deg,var(--bar-2),var(--bar));
-        color:var(--bar-text);padding:10px 14px 8px;flex:none;
+        /* Safe-area insets: with viewport-fit=cover the page extends
+           under the status bar / punch-hole camera and side notches.
+           The max() keeps at least the designed padding even where
+           the browser reports a 0 inset. Without this the header's
+           top edge (and the price/day-range inside it) sat under
+           the system UI on phones and looked cut off. */
+        color:var(--bar-text);padding:max(10px,env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) 8px max(14px,env(safe-area-inset-left,0px));flex:none;
       }
       .head-row{display:flex;align-items:center;gap:16px;flex-wrap:wrap;}
       .brand{display:flex;align-items:center;gap:10px;flex:none;min-width:0;}
@@ -77,7 +92,7 @@
         display:inline-flex;align-items:center;justify-content:center;
         box-shadow:0 2px 8px rgba(0,0,0,.4);
       }
-      .sym{font-size:15px;font-weight:800;letter-spacing:.01em;color:var(--bar-text);white-space:nowrap;}
+      .sym{font-family:var(--font-display);font-size:15px;font-weight:700;letter-spacing:.01em;color:var(--bar-text);white-space:nowrap;}
       .sym span{color:var(--bar-muted);font-weight:500;}
       .status{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--bar-muted);white-space:nowrap;}
       .dot{width:8px;height:8px;border-radius:50%;background:#64748b;flex:none;}
@@ -90,7 +105,7 @@
          tabular numerals, change chip beside it, day-range slider
          tucked in-line to the right instead of a card below. */
       .price-block{display:flex;align-items:center;gap:14px;flex:none;flex-wrap:wrap;}
-      .price{font-size:30px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1;color:#fff;}
+      .price{font-family:var(--font-display);font-size:30px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1;color:#fff;}
       .chg{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;padding:5px 10px;border-radius:999px;background:rgba(148,163,184,.16);color:var(--bar-text);white-space:nowrap;}
       .chg.up{color:var(--up);background:rgba(22,163,74,.22);}
       .chg.down{color:var(--down);background:rgba(220,38,38,.22);}
@@ -125,7 +140,7 @@
       /* ---------- command bar: timeframe row (fused with the header) ---------- */
       .tfbar{
         background:var(--bar);border-bottom:2px solid var(--gold-deep);
-        display:flex;align-items:center;gap:10px;padding:0 14px 10px;position:relative;flex:none;flex-wrap:nowrap;
+        display:flex;align-items:center;gap:10px;padding:0 max(14px,env(safe-area-inset-right,0px)) 10px max(14px,env(safe-area-inset-left,0px));position:relative;flex:none;flex-wrap:nowrap;
       }
       .tf-btn{
         border:1px solid transparent;background:transparent;color:var(--bar-muted);
@@ -150,7 +165,7 @@
       body.collapsed header{display:none;}
       body.collapsed .zone-alerts{display:none;}
       body.collapsed .layers-wrap{display:none;}
-      #miniPrice{display:none;color:var(--bar-text);font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;align-items:center;padding:0 4px 0 0;white-space:nowrap;}
+      #miniPrice{display:none;color:var(--bar-text);font-family:var(--font-display);font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;align-items:center;padding:0 4px 0 0;white-space:nowrap;}
       body.collapsed #miniPrice{display:inline-flex;}
       body.fs #miniPrice{display:none;}
       .tf-menu{
@@ -168,7 +183,14 @@
          bar, whatever the left and right groups weigh. (Centring it
          inside the leftover flex space put it off-centre whenever
          the timeframe group was wider than the chip.) */
-      body.fs .tfbar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;}
+      body.fs .tfbar{
+        display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
+        /* Fullscreen top padding clears the Android status bar /
+           punch-hole camera: with viewport-fit=cover and zero top
+           padding the bar sat flush under the system UI and its top
+           edge (title, buttons) was cut off on phones. */
+        padding:max(10px,env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) 10px max(14px,env(safe-area-inset-left,0px));
+      }
       body.fs .tf-left{justify-self:start;}
       body.fs .mtf{margin-left:0;justify-self:end;}
       body.fs .layers-wrap{display:none;}
@@ -182,7 +204,7 @@
       /* Fullscreen only: indicator name in the timeframe bar, in normal
          flow between the timeframe buttons (left) and the trend strip
          (right) — never absolutely positioned, so it can never overlap
-         the chips. It is set in Inter ExtraBold with wide tracking, so
+         the chips. It is set in Space Grotesk Bold with wide tracking, so
          it stays narrow enough to fit on a phone in fullscreen; it is never
          hidden. The title takes the free space between the timeframe
          group (left) and the trend strip (right) with its text
@@ -191,12 +213,21 @@
          title's measured width; the title is the one element allowed
          to shrink if room ever runs out. */
       .fs-title{display:none;}
+      .fs-centre{display:none;}
+      body.fs .fs-centre{display:flex;flex-direction:column;align-items:center;gap:2px;justify-self:center;min-width:0;}
       body.fs .fs-title{
-        display:block;justify-self:center;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:center;
-        font-family:var(--font-ui);
-        font-size:15px;font-weight:800;letter-spacing:.14em;color:var(--bar-text);white-space:nowrap;line-height:1;
+        display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:center;
+        font-family:var(--font-display);
+        font-size:15px;font-weight:700;letter-spacing:.14em;color:var(--bar-text);white-space:nowrap;line-height:1;
         cursor:pointer;
       }
+      /* Fullscreen day-range (mobile fix): the header — and with it
+         the day-range slider — is hidden in fullscreen, so the
+         low/high were invisible and the user read that as the range
+         being cut off. A compact low/high line under the title keeps
+         it visible in the normal flow, inside the safe-area padding,
+         so it can never clip. */
+      body.fs .fs-range{display:block;font-size:10px;font-weight:600;letter-spacing:.04em;color:var(--bar-muted);font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2;}
       .mtf-chip{
         display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:11.5px;font-weight:700;
         background:rgba(148,163,184,.14);border:1px solid transparent;border-radius:999px;padding:0 10px;height:38px;min-height:38px;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1;color:var(--bar-muted);
@@ -395,13 +426,22 @@
         .price{font-size:26px;}
         .mtf-chip{padding:0 8px;font-size:11px;}
         .tf-btn{padding:0 9px;min-width:2.3rem;font-size:13px;}
-        .range{display:none;}
+        /* Day-range stays visible on phones, compact instead of
+           hidden: the old rule hid it entirely, which the user read
+           as the range being cut off. 120px fits beside the price
+           on a ~360px phone (the price block wraps to its own row). */
+        .range{width:120px;}
+        .range-labels{font-size:9.5px;}
+        .range-labels b{font-size:10.5px;}
       }
       /* Phone in fullscreen: one clean row — every control the same
          34px height, even 6px gaps, title centred in the space left
          between the timeframe group and the OVERALL chip. */
       @media (max-width:560px){
-        body.fs .tfbar{gap:6px;padding:0 10px 8px;}
+        /* Top padding clears the Android status bar / punch-hole
+           camera: with viewport-fit=cover and zero top padding the
+           bar's top edge sat under the system UI and was cut off. */
+        body.fs .tfbar{gap:6px;padding:max(12px,env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) 8px max(10px,env(safe-area-inset-left,0px));}
         body.fs .fs-title{font-size:13px;letter-spacing:.12em;}
         body.fs .mtf{gap:6px;}
         body.fs .mtf-chip{padding:0 8px;font-size:11px;height:34px;min-height:34px;}
@@ -424,7 +464,7 @@
         .price-block{gap:10px;}
         .icon-btn{height:34px;min-height:34px;min-width:34px;padding:0 8px;}
         .mtf-chip:not(.overall){display:none;}
-        .tfbar{padding:0 10px 8px;}
+        .tfbar{padding:0 max(10px,env(safe-area-inset-right,0px)) 8px max(10px,env(safe-area-inset-left,0px));}
         .more-menu{min-width:200px;}
       }
     </style>
@@ -460,7 +500,7 @@
         <button class="tf-menu-btn" id="tfMenuBtn" aria-label="All timeframes" aria-haspopup="true">⋯</button>
         <div class="tf-menu" id="tfMenu" role="menu"></div>
       </div>
-      <div class="fs-title" id="fsTitle" title="Tap to exit full screen">GOLD BANK INDICATOR</div>
+      <div class="fs-centre"><div class="fs-title" id="fsTitle" title="Tap to exit full screen">GOLD BANK INDICATOR</div><div class="fs-range" id="fsRange">—</div></div>
       <div class="mtf" id="mtf"></div>
       <div class="layers-wrap">
         <button class="icon-btn" id="moreBtn" aria-label="Indicator controls" aria-haspopup="true" title="Indicator — Gold Bank / VWAP, zones, BOS/CHoCH, FVG"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2" fill="#0a1526"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2.2" fill="#0a1526"/></svg></button>
@@ -554,7 +594,7 @@
         return;
       }
       chart = LightweightCharts.createChart($("chart"), {
-        layout: { background:{ type:"solid", color:"#ffffff" }, textColor:"#64748b", fontSize:12, fontFamily:"'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" },
+        layout: { background:{ type:"solid", color:"#ffffff" }, textColor:"#64748b", fontSize:12, fontFamily:"'Manrope',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" },
         grid: { vertLines:{ visible:false }, horzLines:{ visible:false } },
         rightPriceScale: { borderVisible:false },
         timeScale: { borderVisible:false, timeVisible:true, secondsVisible:false },
@@ -781,6 +821,7 @@
         chg.innerHTML = (diff >= 0 ? "▲ " : "▼ ") + fmt(Math.abs(diff)) + "<small>" + (diff >= 0 ? "+" : "−") + Math.abs(pct).toFixed(2) + "% · 24h</small>";
         $("dayLow").textContent = fmt(state.day.low);
         $("dayHigh").textContent = fmt(state.day.high);
+        $("fsRange").textContent = "L " + fmt(state.day.low) + " · H " + fmt(state.day.high);
         $("rangeBox").style.display = "block";
         var span = state.day.high - state.day.low;
         var pos = span > 0 ? Math.min(100, Math.max(0, (mid - state.day.low) / span * 100)) : 50;
