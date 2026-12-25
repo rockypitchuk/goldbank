@@ -697,7 +697,7 @@
 
     function loadCandles(tf){
       var seq = ++candleSeq;
-      return fetchJson(WORKER + "/candles?timeframe=" + encodeURIComponent(tf.worker) + "&limit=" + (tf.limit || 500), tf.timeout || 20000)
+      return fetchJson(WORKER + "/candles?timeframe=" + encodeURIComponent(tf.worker) + "&limit=" + (tf.limit || 2000), tf.timeout || 20000) // deep history: 500 bars drew wrong/missing zones (2026-12-25)
         .then(function(raw){
           var cs = parseCandles(raw);
           if (seq !== candleSeq || tf.id !== state.tf.id) return;  // user switched meanwhile
@@ -1797,7 +1797,7 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
     // on 1m the banner lands within ~15s of the confirming close.
     function loadZoneAlerts(){
       // 1m is not in the trend strip, but it is the alert set (DEV only).
-      fetchJson(WORKER + "/candles?timeframe=1m&limit=500", 15000)
+      fetchJson(WORKER + "/candles?timeframe=1m&limit=2000", 15000)
         .then(function(raw){
           var cs = parseCandles(raw);
           if (cs.length >= 30) diffZones({ label:"1M", worker:"1m" }, runIndicator(cs, true).zones, cs);
@@ -1809,7 +1809,7 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
       var pending = MTF_TFS.length;
       MTF_TFS.forEach(function(m, idx){
         var isAlert = ZONE_ALERT_TFS.some(function(z){ return z.worker === m.worker; });
-        fetchJson(WORKER + "/candles?timeframe=" + m.worker + "&limit=" + (isAlert ? 500 : 200), 15000)
+        fetchJson(WORKER + "/candles?timeframe=" + m.worker + "&limit=2000", 15000)
           .then(function(raw){
             var cs = parseCandles(raw);
             if (cs.length >= 30) {
