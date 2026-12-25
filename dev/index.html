@@ -809,6 +809,10 @@
       fetchJson(WORKER + "/candles?timeframe=1d&limit=5", 15000)
         .then(function(raw){
           var cs = parseCandles(raw);
+          // Same flat stub bar as the chart: ignore it, day range is
+          // the last real trading day.
+          if (cs.length > 1) { var st = cs[cs.length - 1];
+            if (st.open === st.high && st.high === st.low && st.low === st.close && st.volume <= 1) cs.pop(); }
           if (cs.length) {
             var last = cs[cs.length - 1];
             var prevClose = cs.length > 1 ? cs[cs.length - 2].close : last.open;
