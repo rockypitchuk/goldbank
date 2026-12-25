@@ -908,7 +908,7 @@
        The previous build's zones came from a simplified shortcut (last
        opposite candle of the leg, full-candle height, % of the series
        max volume) that did NOT match the script — replaced wholesale. */
-    var INTERNAL_LEN = 5, SWING_LEN = 50, OB_NUM = 5, FVG_NUM = 10;
+    var INTERNAL_LEN = 5, SWING_LEN = 50, OB_NUM = 5, FVG_NUM = 5;
     var ZONE_TEST_LOOKBACK = 500, MINTICK = 0.01;
 
     function isPivotHigh(cs, j, len){
@@ -1111,19 +1111,33 @@
         });
       }
 
-      // Fair value gaps: three-candle imbalance; a zone is dropped once
-      // a later bar trades through its far edge (gap fully filled).
+      // Fair value gaps — Pine defaults (2026-12-25): three-candle
+      // imbalance, box starts at the FIRST candle, Significant size
+      // filter (gap >= 0.35 x ATR14 of prior bar), mitigation on
+      // CLOSE through the far edge, show last 5 total.
+      var atrArr = [], atr = null, trSum = 0;
+      for (var ai = 0; ai < bars.length; ai++){
+        var ab = bars[ai], ap = ai ? bars[ai - 1] : ab;
+        var tr = Math.max(ab.high - ab.low, Math.abs(ab.high - ap.close), Math.abs(ab.low - ap.close));
+        if (ai < 14) { trSum += tr; atr = ai === 13 ? trSum / 14 : null; }
+        else atr = (atr * 13 + tr) / 14;
+        atrArr.push(atr);
+      }
       var fvgs = [];
       for (var f = 2; f < bars.length; f++){
         var cur = bars[f], prev2 = bars[f - 2];
         for (var g = fvgs.length - 1; g >= 0; g--){
-          if (fvgs[g].dir === 1 ? cur.low <= fvgs[g].bottom : cur.high >= fvgs[g].top) fvgs.splice(g, 1);
+          if (fvgs[g].dir === 1 ? cur.close <= fvgs[g].bottom : cur.close >= fvgs[g].top) fvgs.splice(g, 1);
         }
-        if (cur.low > prev2.high) fvgs.push({ dir:1, top: cur.low, bottom: prev2.high, time: cur.time });
-        else if (cur.high < prev2.low) fvgs.push({ dir:-1, top: prev2.low, bottom: cur.high, time: cur.time });
+        var aPrev = atrArr[f - 1];
+        if (aPrev == null || aPrev <= 0) continue;
+        if (cur.low > prev2.high && cur.low - prev2.high >= 0.35 * aPrev)
+          fvgs.push({ dir:1, top: cur.low, bottom: prev2.high, time: prev2.time });
+        else if (cur.high < prev2.low && prev2.low - cur.high >= 0.35 * aPrev)
+          fvgs.push({ dir:-1, top: prev2.low, bottom: cur.high, time: prev2.time });
+        while (fvgs.length > FVG_NUM) fvgs.shift();
       }
-      var fvOut = fvgs.filter(function(z){ return z.dir === 1; }).slice(-FVG_NUM)
-        .concat(fvgs.filter(function(z){ return z.dir === -1; }).slice(-FVG_NUM));
+      var fvOut = fvgs;
 
       return {
         events: events, itrend: itrend, trend: trend,
