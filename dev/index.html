@@ -594,9 +594,9 @@
         return;
       }
       chart = LightweightCharts.createChart($("chart"), {
-        layout: { background:{ type:"solid", color:"#ffffff" }, textColor:"#64748b", fontSize:12, fontFamily:"'Manrope',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" },
+        layout: { background:{ type:"solid", color:"#ffffff" }, textColor:"#64748b", fontSize:11, fontFamily:"'Manrope',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" },
         grid: { vertLines:{ visible:false }, horzLines:{ visible:false } },
-        rightPriceScale: { borderVisible:false },
+        rightPriceScale: { borderVisible:false, minimumWidth:52 }, // narrower price panel, more chart width (2026-12-25)
         timeScale: { borderVisible:false, timeVisible:true, secondsVisible:false },
         crosshair: { mode: LightweightCharts.CrosshairMode.Normal }
       });
@@ -665,6 +665,7 @@
        back off (honouring Retry-After) instead of hammering. */
     var candleSeq = 0, candleRetryTimer = null, candleRetryDelay = 5000;
     var loadedTfId = null;   // timeframe the on-screen candles belong to
+    var pendingViewReset = true; // timeframe switch (or first load) must land on current candles
     function fetchJson(url, timeoutMs){
       var ctrl = ("AbortController" in window) ? new AbortController() : null;
       var to = setTimeout(function(){ if (ctrl) ctrl.abort(); }, timeoutMs || 15000);
@@ -721,12 +722,21 @@
           // last 120 bars plus a small right-hand gap. Only the
           // periodic reload of the SAME timeframe preserves the
           // reader's view, below.
-          var isSwitch = loadedTfId !== tf.id;
+          var isSwitch = loadedTfId !== tf.id || pendingViewReset;
           loadedTfId = tf.id;
           if (chart && isSwitch && cs.length) {
-            try {
-              chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, cs.length - 120), to: cs.length + 4 });
-            } catch(e){}
+            pendingViewReset = false;
+            // Reset BOTH axes to current candles: time to last 120
+            // bars and price back to auto-fit (a vertical Y-zoom from
+            // the old timeframe otherwise leaves candles off-view).
+            var resetView = function(){
+              try { chart.priceScale("right").applyOptions({ autoScale: true }); } catch(e){}
+              try { if (series) series.priceScale().applyOptions({ autoScale: true }); } catch(e){}
+              try { chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, cs.length - 120), to: cs.length + 4 }); } catch(e){}
+              requestRender();
+            };
+            resetView();
+            if (window.requestAnimationFrame) requestAnimationFrame(resetView);
           } else if (chart && prevRange && cs.length) {
             try {
               if (liveEdge) {
@@ -1877,6 +1887,7 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
     var zoneNear = {};    // zone key -> {tf, side, top, bottom, quality, taps, dist, at}
     var zoneNearSig = ""; // re-render only when the near set changes
     var nearBannerKey = null;
+    var dismissedNear = []; // zones whose READY GUYS banner the user closed — stay hidden until price leaves
     function sameZone(a, b){
       return a.side === b.side && Math.abs(a.top - b.top) < 0.05 && Math.abs(a.bottom - b.bottom) < 0.05;
     }
@@ -1932,6 +1943,12 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
         });
       });
       zoneNear = next;
+      // Forget dismissals once price is no longer near that zone, so
+      // a fresh approach later can alert again.
+      dismissedNear = dismissedNear.filter(function(d){
+        return Object.keys(zoneNear).some(function(k){ var n = zoneNear[k];
+          return n.side === d.side && Math.abs(n.top - d.top) < 1 && Math.abs(n.bottom - d.bottom) < 1; });
+      });
       var sig = Object.keys(zoneNear).sort().join(",");
       if (sig !== zoneNearSig) { zoneNearSig = sig; renderZoneAlerts(); }
       showNearBanner();
@@ -1947,6 +1964,9 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
     function showNearBanner(){
       var b = $("zaNearBanner"), n = nearestNear();
       if (!n) { b.style.display = "none"; nearBannerKey = null; return; }
+      var dismissed = dismissedNear.some(function(d){
+        return d.side === n.side && Math.abs(d.top - n.top) < 1 && Math.abs(d.bottom - n.bottom) < 1; });
+      if (dismissed) { b.style.display = "none"; return; }
       var key = n.tf + "|" + n.side + "|" + n.top.toFixed(2) + "|" + n.bottom.toFixed(2);
       if (key === nearBannerKey && b.style.display === "flex") return; // already showing it
       nearBannerKey = key;
@@ -1955,7 +1975,7 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
         + ' · price ' + fmt(n.mid) + ' · $' + n.dist.toFixed(1) + ' away — about to touch</span>'
         + '<button class="za-x" id="zaNearX" aria-label="Dismiss">✕</button>';
       b.style.display = "flex";
-      $("zaNearX").addEventListener("click", function(ev){ ev.stopPropagation(); b.style.display = "none"; });
+      $("zaNearX").addEventListener("click", function(ev){ ev.stopPropagation(); dismissedNear.push({ side:n.side, top:n.top, bottom:n.bottom }); b.style.display = "none"; });
     }
     function showBreakBanner(e){
       var b = $("zaBanner");
@@ -2070,6 +2090,7 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
       // as flat stubs disconnected from the candles.
       if (state.indicator === "vwap" && tf.id !== "5m") return;
       state.tf = tf;
+      pendingViewReset = true; // land on current candles of the new timeframe
       document.querySelectorAll(".tf-btn, .tf-menu button").forEach(function(b){
         b.classList.toggle("active", b.dataset.tf === tf.id);
       });
