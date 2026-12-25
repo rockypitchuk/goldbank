@@ -700,6 +700,14 @@
       return fetchJson(WORKER + "/candles?timeframe=" + encodeURIComponent(tf.worker) + "&limit=" + (tf.limit || 2000), tf.timeout || 20000) // deep history: 500 bars drew wrong/missing zones (2026-12-25)
         .then(function(raw){
           var cs = parseCandles(raw);
+          // Drop a trailing flat stub bar after a time gap (feed sends
+          // one at 23:00 after the Christmas close, volume 1): it is
+          // not a traded candle and must not be drawn or mutated.
+          if (cs.length > 1 && tf.id !== "1M") {
+            var stub = cs[cs.length - 1], prevBar = cs[cs.length - 2];
+            if (stub.open === stub.high && stub.high === stub.low && stub.low === stub.close
+                && stub.volume <= 1 && stub.time - prevBar.time > 2 * tf.secs) cs.pop();
+          }
           if (seq !== candleSeq || tf.id !== state.tf.id) return;  // user switched meanwhile
           candleRetryDelay = 5000;
           // Preserve the reader's view across this periodic reload:
@@ -775,7 +783,7 @@
         .then(function(q){
           var bid = +q.bid, ask = +q.ask;
           if (isNaN(bid) || isNaN(ask)) throw new Error("bad quote");
-          var mid = (bid + ask) / 2;
+          var mid = (ask - bid > 2) ? bid : (bid + ask) / 2; // holiday spread $16: mid is fiction, bid is real
           var tstr = q.time || q.brokerTime || "";
           if (tstr !== state.lastQuoteTimeStr) {
             state.lastQuoteTimeStr = tstr;
@@ -786,8 +794,7 @@
           state.quote = { bid:bid, ask:ask, mid:mid, timeMs:qMs };
           setStatus(state.paused ? "paused" : "live", state.paused ? "Market paused" : "Live");
           updatePriceCard();
-          updateLastCandle(mid);
-          if (state.indicator === "vwap") updateVwapLive(mid);
+          if (!state.paused) { updateLastCandle(mid); if (state.indicator === "vwap") updateVwapLive(mid); }
           checkProximity(mid); // Batch 2026-12-02 item 2: "about to touch" heads-up
         })
         .catch(function(err){
