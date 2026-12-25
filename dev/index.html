@@ -403,11 +403,6 @@
         min-width:60px;text-align:center;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.02em;
         background:var(--ink);color:#fff;border-radius:6px;padding:5px 8px;display:none;box-shadow:var(--shadow-sm);
       }
-      #paused{
-        position:absolute;top:6px;right:4px;z-index:7;pointer-events:none;
-        font-size:11.5px;font-weight:800;letter-spacing:.07em;
-        background:var(--amber);color:#fff;border-radius:6px;padding:6px 9px;display:none;box-shadow:var(--shadow-sm);
-      }
       #empty{
         position:absolute;inset:0;z-index:8;display:none;align-items:center;justify-content:center;
         background:#fff;color:var(--ink-soft);font-size:14px;font-weight:600;text-align:center;padding:20px;
@@ -541,7 +536,6 @@
       <div id="vwapLegend"><span class="lg"><i style="background:#9333ea"></i>Daily VWAP</span><span class="lg"><i style="background:#0891b2"></i>5m EMA50</span></div>
       <div id="vwapSignal"></div>
       <div id="countdown"></div>
-      <div id="paused">MARKET PAUSED</div>
       <div id="empty">Loading candles…</div>
     </div>
 
@@ -2050,9 +2044,10 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
 
     /* ================= candle countdown ================= */
     function tickCountdown(){
-      var cd = $("countdown"), pz = $("paused");
-      if (state.paused) { cd.style.display = "none"; pz.style.display = "block"; return; }
-      pz.style.display = "none";
+      var cd = $("countdown");
+      // No paused pill on the axis (2026-12-25): top status dot is
+      // enough. Countdown timer stays for when market is running.
+      if (state.paused) { cd.style.display = "none"; return; }
       var cs = state.candles;
       if (!cs.length || !state.quote) { cd.style.display = "none"; return; }
       var last = cs[cs.length - 1];
