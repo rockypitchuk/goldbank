@@ -104,13 +104,13 @@
       /* Price block: the price is the hero of the bar — big white
          tabular numerals, change chip beside it, day-range slider
          tucked in-line to the right instead of a card below. */
-      .price-block{display:flex;align-items:center;gap:14px;flex:none;flex-wrap:wrap;}
+      .price-block{display:flex;align-items:center;column-gap:14px;row-gap:8px;flex:none;flex-wrap:wrap;}
       .price{font-family:var(--font-display);font-size:30px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1;color:#fff;}
       .chg{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;padding:5px 10px;border-radius:999px;background:rgba(148,163,184,.16);color:var(--bar-text);white-space:nowrap;}
       .chg.up{color:var(--up);background:rgba(22,163,74,.22);}
       .chg.down{color:var(--down);background:rgba(220,38,38,.22);}
       .chg small{font-weight:600;color:var(--bar-muted);margin-left:5px;}
-      .range{width:170px;flex:none;}
+      .range{width:min(340px,100%);flex:1 1 100%;order:3;} /* day-range slider under the price, not squeezed beside it (2026-12-25) */
       .range-track{position:relative;height:6px;border-radius:3px;background:linear-gradient(90deg,rgba(227,179,65,.25),var(--gold));}
       .range-dot{
         position:absolute;top:50%;width:13px;height:13px;border-radius:50%;
@@ -430,7 +430,6 @@
            hidden: the old rule hid it entirely, which the user read
            as the range being cut off. 120px fits beside the price
            on a ~360px phone (the price block wraps to its own row). */
-        .range{width:120px;}
         .range-labels{font-size:9.5px;}
         .range-labels b{font-size:10.5px;}
       }
