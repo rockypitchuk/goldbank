@@ -443,8 +443,8 @@
         body.fs .tf-menu-btn{width:34px;height:34px;min-height:34px;}
       }
       /* Normal view on a phone: the command bar stays two tight dark
-         rows — brand + price on the first, timeframes + OVERALL chip
-         on the second. The per-timeframe chips hide (OVERALL only),
+         rows — brand + price on the first, timeframes + MTF strip
+         on the second. The per-timeframe chips stay, compact,
          the status text hides (the dot stays), and the day-range
          slider hides on the smallest screens so the price never
          wraps or clips. */
@@ -457,8 +457,13 @@
         .brand-mark{width:30px;height:30px;}
         .price-block{gap:10px;}
         .icon-btn{height:34px;min-height:34px;min-width:34px;padding:0 8px;}
-        .mtf-chip:not(.overall){display:none;}
-        .tfbar{padding:0 max(10px,env(safe-area-inset-right,0px)) 8px max(10px,env(safe-area-inset-left,0px));}
+        /* MTF strip stays visible on phones (2026-12-25: hiding the
+           per-TF chips left only a grey BUY/SELL pill, read as the
+           strip never loading). Compact chips; bar may wrap so the
+           strip is never clipped. Fullscreen still OVERALL-only. */
+        .tfbar{flex-wrap:wrap;row-gap:6px;padding:0 max(10px,env(safe-area-inset-right,0px)) 8px max(10px,env(safe-area-inset-left,0px));}
+        .mtf{gap:4px;}
+        .mtf-chip{padding:0 6px;font-size:10.5px;height:34px;min-height:34px;gap:3px;}
         .more-menu{min-width:200px;}
       }
     </style>
@@ -1873,6 +1878,7 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
       });
     }
     function renderMTF(dirs){
+      lastMtfDirs = dirs;
       if (state.indicator === "vwap") { renderVwapStrip(); return; }
       var html = "", ups = 0, dns = 0;
       MTF_TFS.forEach(function(m, i){
