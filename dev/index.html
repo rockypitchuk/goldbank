@@ -1322,15 +1322,44 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
   return { signals: out, bias: bias, armed: armed };
 }
 
+    /* Pine engine (DEV, 2026-12-25): zones/FVG/BOS-CHoCH/MTF come
+       from the exact published Pine script running in PineTS in a
+       Web Worker (pine-worker.js). The old JS port (runIndicator)
+       is retired — no longer called. Price/header stay live while
+       a run (~8s desktop) completes; results cached per TF. */
+    var pineWorker = null, pineSeq = 0, pinePending = {}, pineCache = {}, pineMtf = null;
+    function pineRun(tfId){
+      if (!pineWorker) {
+        try {
+          pineWorker = new Worker("pine-worker.js", { type: "module" });
+          pineWorker.onmessage = function(e){
+            var d = e.data || {}, cb = pinePending[d.id];
+            delete pinePending[d.id];
+            if (cb) cb(d);
+          };
+          pineWorker.onerror = function(err){ console.error("pine worker", err.message || err); };
+        } catch(e) { return Promise.resolve(null); }
+      }
+      return new Promise(function(resolve){
+        var id = ++pineSeq;
+        pinePending[id] = function(d){ resolve(d.ok ? d.result : null); };
+        pineWorker.postMessage({ id: id, tf: tfId });
+      });
+    }
     function computeIndicators(){
-      var cs = state.candles;
-      state.zones = []; state.fvgs = []; state.events = [];
-      if (cs.length < 30) return;
-      var res = runIndicator(cs, true);
-      state.zones = res.zones;
-      state.fvgs = res.fvgs;
-      state.events = res.events.filter(function(e){ return e.drawn; }).slice(-14)
-        .map(function(e){ return { dir: e.dir, type: e.type, level: e.price, t1: e.t1, t2: e.t2 }; });
+      var tfId = state.tf.id;
+      var cached = pineCache[tfId];
+      if (cached) {
+        state.zones = cached.zones; state.fvgs = cached.fvgs; state.events = cached.events;
+      }
+      pineRun(tfId).then(function(res){
+        if (!res) return;
+        pineCache[tfId] = res;
+        if (res.mtf) { pineMtf = res.mtf; renderMTF(res.mtf.dirs); }
+        if (state.tf.id !== tfId) return;
+        state.zones = res.zones; state.fvgs = res.fvgs; state.events = res.events;
+        requestRender();
+      });
     }
 
     /* ================= VWAP PULLBACK overlay (DEV, 2026-12-02) ============
@@ -1824,32 +1853,23 @@ function computeVwapSignals(bars5, bars1h, t0, t1){
     // A break is still a confirmed close through the far edge, so
     // on 1m the banner lands within ~15s of the confirming close.
     function loadZoneAlerts(){
-      // 1m is not in the trend strip, but it is the alert set (DEV only).
-      fetchJson(WORKER + "/candles?timeframe=1m&limit=2000", 15000)
-        .then(function(raw){
-          var cs = parseCandles(raw);
-          if (cs.length >= 30) diffZones({ label:"1M", worker:"1m" }, runIndicator(cs, true).zones, cs);
-        })
-        .catch(function(){});
+      // 1m Pine zones for break/fresh alerts (DEV only). Worker
+      // caches per bar, so the 15s timer is cheap between closes.
+      Promise.all([
+        pineRun("1m"),
+        fetchJson(WORKER + "/candles?timeframe=1m&limit=2000", 15000).catch(function(){ return null; })
+      ]).then(function(pair){
+        var res = pair[0], raw = pair[1];
+        if (!res || !raw) return;
+        var cs = parseCandles(raw);
+        if (cs.length >= 30) diffZones({ label:"1M", worker:"1m" }, res.zones, cs);
+      });
     }
     function loadMTF(){
-      var dirs = [];
-      var pending = MTF_TFS.length;
-      MTF_TFS.forEach(function(m, idx){
-        var isAlert = ZONE_ALERT_TFS.some(function(z){ return z.worker === m.worker; });
-        fetchJson(WORKER + "/candles?timeframe=" + m.worker + "&limit=2000", 15000)
-          .then(function(raw){
-            var cs = parseCandles(raw);
-            if (cs.length >= 30) {
-              var res = runIndicator(cs, isAlert);
-              dirs[idx] = res.itrend;
-              if (isAlert) diffZones(m, res.zones, cs);
-            } else dirs[idx] = 0;
-          })
-          .catch(function(){ dirs[idx] = 0; })
-          .then(function(){
-            if (--pending === 0) { lastMtfDirs = dirs; renderMTF(dirs); }
-          });
+      // MTF strip = Pine scanner table from the latest Pine run.
+      if (pineMtf) { renderMTF(pineMtf.dirs); return; }
+      pineRun(state.tf.id).then(function(res){
+        if (res && res.mtf) { pineMtf = res.mtf; renderMTF(res.mtf.dirs); }
       });
     }
     function renderMTF(dirs){
